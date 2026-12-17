@@ -1,0 +1,1389 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FreshMart - Grocery POS System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    tailwind.config = { darkMode: 'class' };
+  </script>
+  <style>
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    .hidden-page { display: none; }
+    .active-nav { background-color: #16a34a !important; color: white !important; }
+    .active-owner-tab { background-color: #7e22ce !important; color: white !important; }
+
+    /* Thermal Receipt Print Setup (80mm POS Printer) */
+    @page { margin: 2mm; }
+    @media print {
+      html, body {
+        width: 80mm;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #fff !important;
+      }
+      body * { visibility: hidden; }
+      #receipt-print-area, #receipt-print-area * { visibility: visible; }
+      #receipt-print-area {
+        display: block !important;
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 76mm;
+        padding: 2mm;
+        margin: 0;
+        font-family: 'Courier New', Courier, monospace;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1.35;
+        color: #000;
+        background: #fff;
+      }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-100 transition-colors duration-200">
+
+  <div id="main-app-shell" class="flex flex-col md:flex-row min-h-screen md:h-screen md:overflow-hidden">
+    <!-- Sidebar / Mobile Navigation -->
+    <aside class="w-full md:w-64 bg-white dark:bg-gray-800 shadow-lg flex flex-col justify-between no-print border-b md:border-b-0 md:border-r dark:border-gray-700 shrink-0">
+      <div>
+        <!-- Secret Logo Trigger (Click 3 times quickly for Owner Panel) -->
+        <div id="secretLogo" class="p-4 md:p-6 border-b dark:border-gray-700 flex items-center justify-between md:justify-start gap-3 cursor-pointer select-none hover:bg-green-50 dark:hover:bg-gray-700/60 transition" title="FreshMart Grocery">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-green-600 text-white rounded-xl flex items-center justify-center text-xl shadow">
+              <i class="fa-solid fa-basket-shopping"></i>
+            </div>
+            <div>
+              <h1 class="text-lg md:text-xl font-bold text-green-700 dark:text-green-400 leading-tight">FreshMart</h1>
+              <p class="text-xs text-gray-400">Grocery POS System</p>
+            </div>
+          </div>
+          <span id="sync-status-mobile" class="md:hidden text-xs text-green-600 dark:text-green-400 font-medium">Cloud Ready</span>
+        </div>
+
+        <nav class="p-2 md:p-4 flex md:flex-col gap-1.5 md:gap-2 overflow-x-auto md:overflow-visible">
+          <button onclick="showPage('dashboard')" id="nav-dashboard" class="nav-btn shrink-0 md:w-full flex items-center gap-2.5 px-3.5 py-2.5 md:px-4 md:py-3 rounded-lg text-sm md:text-base font-medium text-gray-700 dark:text-gray-200 hover:bg-green-50 dark:hover:bg-gray-700 transition active-nav">
+            <i class="fa-solid fa-chart-pie w-4 md:w-5"></i> Dashboard
+          </button>
+          <button onclick="showPage('stock')" id="nav-stock" class="nav-btn shrink-0 md:w-full flex items-center gap-2.5 px-3.5 py-2.5 md:px-4 md:py-3 rounded-lg text-sm md:text-base font-medium text-gray-700 dark:text-gray-200 hover:bg-green-50 dark:hover:bg-gray-700 transition">
+            <i class="fa-solid fa-boxes-stacked w-4 md:w-5"></i> Stock
+          </button>
+          <button onclick="showPage('cashier')" id="nav-cashier" class="nav-btn shrink-0 md:w-full flex items-center gap-2.5 px-3.5 py-2.5 md:px-4 md:py-3 rounded-lg text-sm md:text-base font-medium text-gray-700 dark:text-gray-200 hover:bg-green-50 dark:hover:bg-gray-700 transition">
+            <i class="fa-solid fa-cash-register w-4 md:w-5"></i> Cashier
+          </button>
+          <button onclick="showPage('expenses')" id="nav-expenses" class="nav-btn shrink-0 md:w-full flex items-center gap-2.5 px-3.5 py-2.5 md:px-4 md:py-3 rounded-lg text-sm md:text-base font-medium text-gray-700 dark:text-gray-200 hover:bg-green-50 dark:hover:bg-gray-700 transition">
+            <i class="fa-solid fa-wallet w-4 md:w-5"></i> Wiyadam
+          </button>
+        </nav>
+      </div>
+
+      <div class="hidden md:block p-4 border-t dark:border-gray-700 text-xs text-gray-400 text-center space-y-1">
+        <div id="sync-status" class="text-green-600 dark:text-green-400 font-medium">Cloud Ready</div>
+        <div>© 2026 FreshMart POS</div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 overflow-y-auto p-4 md:p-6 no-print">
+
+      <!-- 1. DASHBOARD -->
+      <section id="page-dashboard">
+        <div class="flex flex-wrap justify-between items-center mb-6 gap-3">
+          <h2 class="text-xl md:text-2xl font-bold">Dashboard (සාරාංශය)</h2>
+          <div class="flex items-center gap-2">
+            <button onclick="pullFromCloud(true)" class="bg-white dark:bg-gray-800 border dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 px-3 py-2 rounded-lg text-xs md:text-sm font-medium shadow-sm transition">
+              <i class="fa-solid fa-rotate mr-1.5 text-blue-600 dark:text-blue-400"></i>Sync
+            </button>
+            <button onclick="toggleDarkMode()" id="darkModeBtn" class="bg-gray-800 dark:bg-yellow-400 text-white dark:text-gray-900 px-3.5 py-2 rounded-lg text-xs md:text-sm font-medium shadow transition">
+              <i id="darkModeIcon" class="fa-solid fa-moon mr-1.5"></i>
+              <span id="darkModeText">Dark Mode</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 md:gap-6 mb-6 md:mb-8">
+          <div class="bg-white dark:bg-gray-800 p-5 md:p-6 rounded-xl shadow flex items-center gap-4">
+            <div class="p-3.5 md:p-4 bg-blue-100 dark:bg-blue-900/50 text-blue-600 dark:text-blue-400 rounded-xl text-xl md:text-2xl"><i class="fa-solid fa-box"></i></div>
+            <div>
+              <p class="text-xs md:text-sm text-gray-500 dark:text-gray-400">මුළු භාණ්ඩ වර්ග</p>
+              <h3 id="dash-total-items" class="text-2xl md:text-3xl font-bold">0</h3>
+            </div>
+          </div>
+
+          <div class="bg-white dark:bg-gray-800 p-5 md:p-6 rounded-xl shadow flex items-center gap-4">
+            <div class="p-3.5 md:p-4 bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-400 rounded-xl text-xl md:text-2xl"><i class="fa-solid fa-triangle-exclamation"></i></div>
+            <div>
+              <p class="text-xs md:text-sm text-gray-500 dark:text-gray-400">අඩු වී ඇති භාණ්ඩ (Low Stock)</p>
+              <h3 id="dash-low-stock" class="text-2xl md:text-3xl font-bold">0</h3>
+            </div>
+          </div>
+
+          <div class="bg-white dark:bg-gray-800 p-5 md:p-6 rounded-xl shadow flex items-center gap-4">
+            <div class="p-3.5 md:p-4 bg-green-100 dark:bg-green-900/50 text-green-600 dark:text-green-400 rounded-xl text-xl md:text-2xl"><i class="fa-solid fa-receipt"></i></div>
+            <div>
+              <p class="text-xs md:text-sm text-gray-500 dark:text-gray-400">අද දින බිල්පත් ගණන</p>
+              <h3 id="dash-today-bills" class="text-2xl md:text-3xl font-bold">0</h3>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-gray-800 p-5 md:p-6 rounded-xl shadow">
+          <h3 class="text-base md:text-lg font-bold mb-4 text-red-600 dark:text-red-400"><i class="fa-solid fa-bell mr-2"></i>ඉක්මනින් අවසන් වන භාණ්ඩ (5 ට අඩු)</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse min-w-[420px]">
+              <thead>
+                <tr class="border-b dark:border-gray-700 bg-gray-50 dark:bg-gray-700/50 text-xs md:text-sm text-gray-600 dark:text-gray-300">
+                  <th class="p-3">Code</th>
+                  <th class="p-3">භාණ්ඩය</th>
+                  <th class="p-3">කාණ්ඩය</th>
+                  <th class="p-3">ඉතිරි ප්‍රමාණය</th>
+                </tr>
+              </thead>
+              <tbody id="dash-low-stock-list"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. STOCK -->
+      <section id="page-stock" class="hidden-page">
+        <div class="flex flex-wrap justify-between items-center mb-6 gap-3">
+          <div>
+            <h2 class="text-xl md:text-2xl font-bold">Stock Management (තොග පාලනය)</h2>
+            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">ගැණුම් මිල (Cost) ස්වයංක්‍රීයව ගණනය වන්නේ <b>Wiyadam</b> පිටුවෙන් බඩු මිලදී ගැනීම ඇතුළත් කළ විටයි.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="openScannerModal('stock')" class="bg-purple-600 hover:bg-purple-700 text-white px-3.5 py-2 rounded-lg text-xs md:text-sm font-medium shadow">
+              <i class="fa-solid fa-qrcode mr-1.5"></i>Scan QR/Code
+            </button>
+            <button onclick="openProductModal()" class="bg-green-600 hover:bg-green-700 text-white px-3.5 py-2 rounded-lg text-xs md:text-sm font-medium shadow">
+              <i class="fa-solid fa-plus mr-1.5"></i>අලුත් භාණ්ඩයක්
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-gray-800 rounded-xl shadow overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[640px]">
+            <thead>
+              <tr class="bg-gray-50 dark:bg-gray-700/50 border-b dark:border-gray-700 text-xs md:text-sm text-gray-600 dark:text-gray-300">
+                <th class="p-3 md:p-4">Code</th>
+                <th class="p-3 md:p-4">භාණ්ඩයේ නම</th>
+                <th class="p-3 md:p-4">කාණ්ඩය</th>
+                <th class="p-3 md:p-4">ගැණුම් මිල (Auto Cost)</th>
+                <th class="p-3 md:p-4">විකුණුම් මිල (Rs.)</th>
+                <th class="p-3 md:p-4">ප්‍රමාණය (Qty)</th>
+                <th class="p-3 md:p-4 text-center">ක්‍රියාවන්</th>
+              </tr>
+            </thead>
+            <tbody id="stock-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 3. CASHIER (POS + Hardware Scanner + Cash Drawer) -->
+      <section id="page-cashier" class="hidden-page">
+        <div class="flex flex-wrap justify-between items-center mb-4 gap-2">
+          <h2 class="text-xl md:text-2xl font-bold">Cashier POS (බිල්පත් නිකුත් කිරීම)</h2>
+          <div class="text-xs bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 px-3 py-1.5 rounded-full font-medium">
+            <i class="fa-solid fa-barcode mr-1"></i>Hardware Scanner Active
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div class="lg:col-span-2 bg-white dark:bg-gray-800 p-4 md:p-5 rounded-xl shadow">
+            <div class="flex flex-wrap gap-2 mb-4 pb-4 border-b dark:border-gray-700">
+              <input type="text" id="pos-code-input" placeholder="Item Code / Hardware Scan (උදා: R01)" class="flex-1 min-w-[130px] px-3.5 py-2 border dark:border-gray-600 dark:bg-gray-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500 uppercase">
+              <input type="number" id="pos-code-qty" step="0.01" min="0.01" value="1" placeholder="Qty" class="w-20 md:w-24 px-3 py-2 border dark:border-gray-600 dark:bg-gray-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500">
+              <button onclick="addByCode()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
+                <i class="fa-solid fa-plus mr-1"></i>Add
+              </button>
+              <button onclick="openScannerModal('cashier')" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg text-sm font-medium shadow">
+                <i class="fa-solid fa-qrcode mr-1"></i>Cam Scan
+              </button>
+            </div>
+
+            <input type="text" id="pos-search" oninput="renderPosProducts()" placeholder="භාණ්ඩයේ නමින් හෝ Code එකෙන් සොයන්න..." class="w-full mb-4 px-4 py-2 border dark:border-gray-600 dark:bg-gray-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500">
+            <div id="pos-products-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3 md:gap-4 max-h-[50vh] overflow-y-auto p-1"></div>
+          </div>
+
+          <!-- Cart + Cash Drawer / Change Calculator -->
+          <div class="bg-white dark:bg-gray-800 p-4 md:p-5 rounded-xl shadow flex flex-col justify-between min-h-[480px] lg:h-[78vh]">
+            <div>
+              <h3 class="text-base md:text-lg font-bold border-b dark:border-gray-700 pb-3 mb-3 flex justify-between">
+                <span>වත්මන් බිල්පත</span>
+                <button onclick="clearCart()" class="text-xs text-red-500 hover:underline">Clear</button>
+              </h3>
+              <div id="pos-cart-items" class="space-y-3 max-h-[34vh] overflow-y-auto"></div>
+            </div>
+
+            <div class="border-t dark:border-gray-700 pt-3 mt-3 space-y-2.5">
+              <div class="flex justify-between text-lg font-bold">
+                <span>මුළු එකතුව:</span>
+                <span class="text-green-600 dark:text-green-400">Rs. <span id="pos-total">0.00</span></span>
+              </div>
+
+              <!-- Cash Tendered & Balance (Change) -->
+              <div class="bg-gray-50 dark:bg-gray-700/50 p-2.5 rounded-lg space-y-2 text-sm">
+                <div class="flex items-center justify-between gap-2">
+                  <label for="pos-cash-paid" class="font-medium text-xs md:text-sm">ලැබුණු මුදල (Cash):</label>
+                  <input type="number" step="0.01" id="pos-cash-paid" oninput="updateChangePreview()" placeholder="0.00"
+                    class="w-28 text-right font-bold border dark:border-gray-600 dark:bg-gray-700 px-2 py-1 rounded focus:outline-none focus:ring-1 focus:ring-green-500">
+                </div>
+                <div class="flex justify-between font-bold text-blue-700 dark:text-blue-400 text-xs md:text-sm">
+                  <span>ඉතිරි මුදල (Balance):</span>
+                  <span>Rs. <span id="pos-cash-change">0.00</span></span>
+                </div>
+              </div>
+
+              <button onclick="checkout()" class="w-full bg-green-600 hover:bg-green-700 text-white py-3 rounded-xl font-bold text-base shadow transition">
+                <i class="fa-solid fa-print mr-2"></i>Print Bill &amp; Open Drawer
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. EXPENSES (WIYADAM) -->
+      <section id="page-expenses" class="hidden-page">
+        <h2 class="text-xl md:text-2xl font-bold mb-6">Wiyadam (වියදම් සහ බඩු මිලදී ගැනීම්)</h2>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+          <div class="bg-white dark:bg-gray-800 p-5 md:p-6 rounded-xl shadow">
+            <h3 class="text-base md:text-lg font-bold text-blue-700 dark:text-blue-400 mb-3"><i class="fa-solid fa-cart-flatbed mr-2"></i>බඩු මිලදී ගැනීමේ වියදම් (Stock Purchase)</h3>
+            <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">භාණ්ඩය Scan කර හෝ තෝරා Qty සහ මුළු ගාණ දැමූ විට ඒකකයක ගැණුම් මිල (Cost) ඉබේම ගණනය වී Stock එකට යාවත්කාලීන වේ.</p>
+            <div class="space-y-3">
+              <div>
+                <label class="text-sm font-medium">භාණ්ඩය තෝරන්න / Scan කරන්න</label>
+                <div class="flex gap-2 mt-1">
+                  <select id="exp-stock-product" onchange="toggleNewItemFields()" class="flex-1 border dark:border-gray-600 px-3 py-2 rounded-lg text-sm bg-white dark:bg-gray-700"></select>
+                  <button type="button" onclick="openScannerModal('wiyadam')" class="bg-purple-600 hover:bg-purple-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium shrink-0 shadow">
+                    <i class="fa-solid fa-qrcode mr-1"></i>Scan
+                  </button>
+                </div>
+              </div>
+
+              <div id="exp-new-item-fields" class="hidden bg-blue-50/70 dark:bg-blue-950/40 p-3 rounded-lg border border-blue-200 dark:border-blue-800 space-y-2">
+                <p class="text-xs font-bold text-blue-700 dark:text-blue-300">අලුත් භාණ්ඩයේ විස්තර (Stock එකටත් එකතු වේ):</p>
+                <div class="grid grid-cols-2 gap-2">
+                  <input type="text" id="exp-new-code" placeholder="Item Code (උදා: T01)" class="w-full border dark:border-gray-600 px-2.5 py-1.5 rounded bg-white dark:bg-gray-700 text-sm uppercase">
+                  <select id="exp-new-unit" class="w-full border dark:border-gray-600 px-2.5 py-1.5 rounded bg-white dark:bg-gray-700 text-sm">
+                    <option value="pcs">pcs (කෑලි)</option>
+                    <option value="kg">kg (කිලෝ)</option>
+                    <option value="L">L (ලීටර්)</option>
+                  </select>
+                </div>
+                <input type="text" id="exp-new-name" placeholder="භාණ්ඩයේ නම (උදා: තේ කොළ)" class="w-full border dark:border-gray-600 px-2.5 py-1.5 rounded bg-white dark:bg-gray-700 text-sm">
+                <div class="grid grid-cols-2 gap-2">
+                  <input type="text" id="exp-new-cat" placeholder="කාණ්ඩය (උදා: වෙනත්)" class="w-full border dark:border-gray-600 px-2.5 py-1.5 rounded bg-white dark:bg-gray-700 text-sm">
+                  <input type="number" step="0.01" id="exp-new-sellprice" placeholder="විකුණුම් මිල (Rs.)" class="w-full border dark:border-gray-600 px-2.5 py-1.5 rounded bg-white dark:bg-gray-700 text-sm">
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="text-sm font-medium">ගත් ප්‍රමාණය (Qty)</label>
+                  <input type="number" step="0.01" id="exp-stock-qty" oninput="calcUnitCostPreview()" placeholder="උදා: 50" class="w-full border dark:border-gray-600 dark:bg-gray-700 px-3 py-2 rounded-lg mt-1 text-sm">
+                </div>
+                <div>
+                  <label class="text-sm font-medium">මුළු වියදම (Total Rs.)</label>
+                  <input type="number" step="0.01" id="exp-stock-total" oninput="calcUnitCostPreview()" placeholder="උදා: 10000" class="w-full border dark:border-gray-600 dark:bg-gray-700 px-3 py-2 rounded-lg mt-1 text-sm">
+                </div>
+              </div>
+              <div class="bg-blue-50 dark:bg-blue-950/50 p-3 rounded-lg text-xs md:text-sm flex justify-between items-center">
+                <span class="text-gray-700 dark:text-gray-300">ඒකකයක ගැණුම් මිල (Auto Unit Cost):</span>
+                <span class="font-bold text-blue-700 dark:text-blue-400">Rs. <span id="exp-unit-cost-preview">0.00</span></span>
+              </div>
+              <label id="exp-add-stock-wrap" class="flex items-center gap-2 text-xs md:text-sm text-gray-600 dark:text-gray-300 cursor-pointer">
+                <input type="checkbox" id="exp-add-to-stock" checked class="w-4 h-4 accent-green-600">
+                <span>මෙම ප්‍රමාණය Stock එකටත් එකතු කරන්න</span>
+              </label>
+              <button onclick="saveStockPurchase()" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-lg text-sm font-medium shadow">
+                බඩු වියදම Save කරන්න
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-white dark:bg-gray-800 p-5 md:p-6 rounded-xl shadow">
+            <h3 class="text-base md:text-lg font-bold text-orange-600 dark:text-orange-400 mb-4"><i class="fa-solid fa-file-invoice-dollar mr-2"></i>බිල්පත් සහ වෙනත් වියදම් (Light Bill, ආදිය)</h3>
+            <div class="space-y-3">
+              <div>
+                <label class="text-sm font-medium">වියදම් වර්ගය (Category)</label>
+                <select id="exp-bill-cat" class="w-full border dark:border-gray-600 px-3 py-2 rounded-lg mt-1 text-sm bg-white dark:bg-gray-700">
+                  <option value="Light Bill">Light Bill (විදුලි බිල)</option>
+                  <option value="Water Bill">Water Bill (ජල බිල)</option>
+                  <option value="Rent">Rent (කුලිය)</option>
+                  <option value="Salary">Salary (වැටුප්)</option>
+                  <option value="Transport">Transport (ප්‍රවාහන)</option>
+                  <option value="Other">Other (වෙනත්)</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-sm font-medium">විස්තරය (Note)</label>
+                <input type="text" id="exp-bill-note" placeholder="උදා: දෙසැම්බර් විදුලි බිල" class="w-full border dark:border-gray-600 dark:bg-gray-700 px-3 py-2 rounded-lg mt-1 text-sm">
+              </div>
+              <div>
+                <label class="text-sm font-medium">මුදල (Rs.)</label>
+                <input type="number" step="0.01" id="exp-bill-amount" placeholder="උදා: 4500" class="w-full border dark:border-gray-600 dark:bg-gray-700 px-3 py-2 rounded-lg mt-1 text-sm">
+              </div>
+              <button onclick="saveBillExpense()" class="w-full bg-orange-600 hover:bg-orange-700 text-white py-2.5 rounded-lg text-sm font-medium shadow mt-4 md:mt-6">
+                බිල්පත් වියදම Save කරන්න
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-gray-800 p-5 md:p-6 rounded-xl shadow">
+          <h3 class="text-base md:text-lg font-bold mb-4">වියදම් ලැයිස්තුව (Expense History)</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse min-w-[480px]">
+              <thead>
+                <tr class="bg-gray-50 dark:bg-gray-700/50 border-b dark:border-gray-700 text-xs md:text-sm text-gray-600 dark:text-gray-300">
+                  <th class="p-3">දිනය</th>
+                  <th class="p-3">වර්ගය</th>
+                  <th class="p-3">විස්තරය</th>
+                  <th class="p-3 text-right">මුදල (Rs.)</th>
+                  <th class="p-3 text-center">ඉවත් කරන්න</th>
+                </tr>
+              </thead>
+              <tbody id="expenses-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. OWNER SECRET PAGE (Auto-Updates from Apps Script every 10s) -->
+      <section id="page-owner" class="hidden-page">
+        <div class="flex flex-wrap justify-between items-center mb-5 gap-4">
+          <div>
+            <h2 class="text-xl md:text-2xl font-bold text-purple-700 dark:text-purple-400"><i class="fa-solid fa-lock-open mr-2"></i>Owner Panel (ආදායම සහ සැබෑ ලාභය)</h2>
+            <p class="text-xs md:text-sm text-gray-500 dark:text-gray-400">
+              Google Apps Script වෙතින් සෑම තත්පර 10කට වරක් ස්වයංක්‍රීයව update වේ.
+              <span id="owner-last-sync" class="text-purple-600 dark:text-purple-400 font-medium ml-1"></span>
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="pullFromCloud(true)" class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-xs md:text-sm font-medium shadow">
+              <i class="fa-solid fa-rotate mr-1"></i> Refresh
+            </button>
+            <button onclick="openPasswordChangeModal()" class="bg-purple-600 hover:bg-purple-700 text-white px-3.5 py-2 rounded-lg text-xs md:text-sm font-medium shadow">
+              <i class="fa-solid fa-key mr-1"></i> Password
+            </button>
+            <button onclick="showPage('dashboard')" class="bg-gray-600 hover:bg-gray-700 text-white px-3.5 py-2 rounded-lg text-xs md:text-sm font-medium">
+              Exit
+            </button>
+          </div>
+        </div>
+
+        <div class="flex gap-2 mb-6 bg-white dark:bg-gray-800 p-2 rounded-xl shadow overflow-x-auto">
+          <button onclick="switchOwnerTab('daily')" id="otab-daily" class="owner-tab-btn shrink-0 px-3.5 py-2 rounded-lg text-xs md:text-sm font-bold active-owner-tab transition">
+            <i class="fa-solid fa-calendar-day mr-1.5"></i>Daily Adayama
+          </button>
+          <button onclick="switchOwnerTab('weekly')" id="otab-weekly" class="owner-tab-btn shrink-0 px-3.5 py-2 rounded-lg text-xs md:text-sm font-bold text-gray-600 dark:text-gray-300 hover:bg-purple-50 dark:hover:bg-gray-700 transition">
+            <i class="fa-solid fa-chart-column mr-1.5"></i>Weekly Graph
+          </button>
+          <button onclick="switchOwnerTab('monthly')" id="otab-monthly" class="owner-tab-btn shrink-0 px-3.5 py-2 rounded-lg text-xs md:text-sm font-bold text-gray-600 dark:text-gray-300 hover:bg-purple-50 dark:hover:bg-gray-700 transition">
+            <i class="fa-solid fa-calendar-alt mr-1.5"></i>Monthly Adayama
+          </button>
+          <button onclick="switchOwnerTab('total')" id="otab-total" class="owner-tab-btn shrink-0 px-3.5 py-2 rounded-lg text-xs md:text-sm font-bold text-gray-600 dark:text-gray-300 hover:bg-purple-50 dark:hover:bg-gray-700 transition">
+            <i class="fa-solid fa-coins mr-1.5"></i>Total Shop
+          </button>
+        </div>
+
+        <!-- Daily -->
+        <div id="owner-sub-daily" class="owner-subpage">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-5 mb-6">
+            <div class="bg-white dark:bg-gray-800 p-5 rounded-xl shadow border-l-4 border-blue-500">
+              <p class="text-gray-500 dark:text-gray-400 text-xs font-medium">අද දින මුළු ආදායම (Daily Revenue)</p>
+              <h3 class="text-xl md:text-2xl font-bold mt-1">Rs. <span id="owner-daily-income">0.00</span></h3>
+            </div>
+            <div class="bg-white dark:bg-gray-800 p-5 rounded-xl shadow border-l-4 border-green-500">
+              <p class="text-gray-500 dark:text-gray-400 text-xs font-medium">අද බඩු වලින් ලැබුණු ලාභය</p>
+              <h3 class="text-xl md:text-2xl font-bold text-green-600 dark:text-green-400 mt-1">Rs. <span id="owner-daily-gross">0.00</span></h3>
+            </div>
+            <div class="bg-white dark:bg-gray-800 p-5 rounded-xl shadow border-l-4 border-orange-500">
+              <p class="text-gray-500 dark:text-gray-400 text-xs font-medium">අද දින බිල්පත්/වෙනත් වියදම්</p>
+              <h3 class="text-xl md:text-2xl font-bold text-orange-600 dark:text-orange-400 mt-1">Rs. <span id="owner-daily-bills">0.00</span></h3>
+            </div>
+            <div class="bg-gradient-to-r from-purple-600 to-indigo-600 text-white p-5 rounded-xl shadow">
+              <p class="text-purple-100 text-xs font-medium">අද දින ශුද්ධ ලාභය (Daily Net Profit)</p>
+              <h3 class="text-xl md:text-2xl font-bold mt-1">Rs. <span id="owner-daily-net">0.00</span></h3>
+            </div>
+          </div>
+
+          <div class="bg-white dark:bg-gray-800 p-5 md:p-6 rounded-xl shadow">
+            <h3 class="text-base md:text-lg font-bold mb-4">අද දින විකුණුම් ඉතිහාසය (Today's Sales)</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse min-w-[480px]">
+                <thead>
+                  <tr class="bg-gray-50 dark:bg-gray-700/50 border-b dark:border-gray-700 text-xs md:text-sm text-gray-600 dark:text-gray-300">
+                    <th class="p-3">වේලාව</th>
+                    <th class="p-3">භාණ්ඩ විස්තරය</th>
+                    <th class="p-3 text-right">විකුණුම් මුදල</th>
+                    <th class="p-3 text-right">බඩු ලාභය (Profit)</th>
+                  </tr>
+                </thead>
+                <tbody id="owner-daily-sales-table"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Weekly -->
+        <div id="owner-sub-weekly" class="owner-subpage hidden">
+          <div class="bg-white dark:bg-gray-800 p-5 md:p-6 rounded-xl shadow mb-6">
+            <div class="flex flex-wrap justify-between items-center mb-4 gap-2">
+              <h3 class="text-base md:text-lg font-bold text-purple-700 dark:text-purple-400">
+                <i class="fa-solid fa-chart-bar mr-2"></i>පසුගිය දින 7 ආදායම් සහ ලාභ වාර්තා Graph එක
+              </h3>
+              <span class="text-xs text-gray-500 dark:text-gray-400">Last 7 Days Revenue &amp; Profit (Rs.)</span>
+            </div>
+            <div class="relative h-64 sm:h-80 w-full">
+              <canvas id="weeklyRevenueChart"></canvas>
+            </div>
+          </div>
+
+          <div class="bg-white dark:bg-gray-800 p-5 md:p-6 rounded-xl shadow">
+            <h3 class="text-base md:text-lg font-bold mb-4">දින 7 සාරාංශ වගුව</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse min-w-[380px]">
+                <thead>
+                  <tr class="bg-gray-50 dark:bg-gray-700/50 border-b dark:border-gray-700 text-xs md:text-sm text-gray-600 dark:text-gray-300">
+                    <th class="p-3">දිනය</th>
+                    <th class="p-3 text-right">ආදායම (Revenue)</th>
+                    <th class="p-3 text-right">බඩු ලාභය (Profit)</th>
+                  </tr>
+                </thead>
+                <tbody id="owner-weekly-table"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Monthly -->
+        <div id="owner-sub-monthly" class="owner-subpage hidden">
+          <div class="bg-white dark:bg-gray-800 p-4 rounded-xl shadow mb-6 flex flex-wrap items-center justify-between gap-3">
+            <span class="font-bold text-sm">මාසය තෝරන්න (Select Month):</span>
+            <input type="month" id="owner-month-picker" onchange="renderOwnerPage()" class="border dark:border-gray-600 dark:bg-gray-700 px-3 py-1.5 rounded-lg text-sm font-medium">
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-5 mb-6">
+            <div class="bg-white dark:bg-gray-800 p-5 rounded-xl shadow border-l-4 border-blue-500">
+              <p class="text-gray-500 dark:text-gray-400 text-xs font-medium">මාසික මුළු ආදායම (Monthly Revenue)</p>
+              <h3 class="text-xl md:text-2xl font-bold mt-1">Rs. <span id="owner-monthly-income">0.00</span></h3>
+            </div>
+            <div class="bg-white dark:bg-gray-800 p-5 rounded-xl shadow border-l-4 border-green-500">
+              <p class="text-gray-500 dark:text-gray-400 text-xs font-medium">මාසික බඩු ලාභය (Gross Profit)</p>
+              <h3 class="text-xl md:text-2xl font-bold text-green-600 dark:text-green-400 mt-1">Rs. <span id="owner-monthly-gross">0.00</span></h3>
+            </div>
+            <div class="bg-white dark:bg-gray-800 p-5 rounded-xl shadow border-l-4 border-orange-500">
+              <p class="text-gray-500 dark:text-gray-400 text-xs font-medium">මාසික බිල්පත්/වෙනත් වියදම්</p>
+              <h3 class="text-xl md:text-2xl font-bold text-orange-600 dark:text-orange-400 mt-1">Rs. <span id="owner-monthly-bills">0.00</span></h3>
+            </div>
+            <div class="bg-gradient-to-r from-purple-600 to-indigo-600 text-white p-5 rounded-xl shadow">
+              <p class="text-purple-100 text-xs font-medium">මාසික ශුද්ධ ලාභය (Monthly Net Profit)</p>
+              <h3 class="text-xl md:text-2xl font-bold mt-1">Rs. <span id="owner-monthly-net">0.00</span></h3>
+            </div>
+          </div>
+
+          <div class="bg-white dark:bg-gray-800 p-5 md:p-6 rounded-xl shadow">
+            <h3 class="text-base md:text-lg font-bold mb-4">තෝරාගත් මාසයේ විකුණුම් ලැයිස්තුව</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse min-w-[480px]">
+                <thead>
+                  <tr class="bg-gray-50 dark:bg-gray-700/50 border-b dark:border-gray-700 text-xs md:text-sm text-gray-600 dark:text-gray-300">
+                    <th class="p-3">දිනය / වේලාව</th>
+                    <th class="p-3">භාණ්ඩ විස්තරය</th>
+                    <th class="p-3 text-right">විකුණුම් මුදල</th>
+                    <th class="p-3 text-right">බඩු ලාභය (Profit)</th>
+                  </tr>
+                </thead>
+                <tbody id="owner-monthly-sales-table"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Total -->
+        <div id="owner-sub-total" class="owner-subpage hidden">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-5 mb-6">
+            <div class="bg-white dark:bg-gray-800 p-5 rounded-xl shadow border-l-4 border-blue-500">
+              <p class="text-gray-500 dark:text-gray-400 text-xs font-medium">මුළු කඩේ ආදායම (Total Revenue)</p>
+              <h3 class="text-xl md:text-2xl font-bold mt-1">Rs. <span id="owner-total-income">0.00</span></h3>
+            </div>
+            <div class="bg-white dark:bg-gray-800 p-5 rounded-xl shadow border-l-4 border-green-500">
+              <p class="text-gray-500 dark:text-gray-400 text-xs font-medium">මුළු බඩු ලාභය (Total Gross Profit)</p>
+              <h3 class="text-xl md:text-2xl font-bold text-green-600 dark:text-green-400 mt-1">Rs. <span id="owner-total-gross">0.00</span></h3>
+            </div>
+            <div class="bg-white dark:bg-gray-800 p-5 rounded-xl shadow border-l-4 border-orange-500">
+              <p class="text-gray-500 dark:text-gray-400 text-xs font-medium">මුළු බිල්පත්/වෙනත් වියදම්</p>
+              <h3 class="text-xl md:text-2xl font-bold text-orange-600 dark:text-orange-400 mt-1">Rs. <span id="owner-total-bills">0.00</span></h3>
+            </div>
+            <div class="bg-gradient-to-r from-purple-600 to-indigo-600 text-white p-5 rounded-xl shadow">
+              <p class="text-purple-100 text-xs font-medium">මුළු ශුද්ධ ලාභය (Total Net Profit)</p>
+              <h3 class="text-xl md:text-2xl font-bold mt-1">Rs. <span id="owner-total-net">0.00</span></h3>
+            </div>
+          </div>
+
+          <div class="bg-white dark:bg-gray-800 p-5 md:p-6 rounded-xl shadow">
+            <h3 class="text-base md:text-lg font-bold mb-2">සම්පූර්ණ සාරාංශය (All-Time Shop Summary)</h3>
+            <p class="text-xs md:text-sm text-gray-500 dark:text-gray-400">
+              මුළු බිල්පත් ගණන: <strong id="owner-total-bills-count" class="text-gray-800 dark:text-gray-100">0</strong> |
+              මුළු බඩු මිලදී ගැනීමේ වියදම්: <strong id="owner-total-stock-exp" class="text-blue-600 dark:text-blue-400">Rs. 0.00</strong>
+            </p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- THERMAL RECEIPT PRINT AREA -->
+  <div id="receipt-print-area" class="hidden"></div>
+
+  <!-- MODALS -->
+  <div id="scannerModal" class="fixed inset-0 bg-black/70 hidden items-center justify-center z-50 p-4 no-print">
+    <div class="bg-white dark:bg-gray-800 p-5 rounded-xl shadow-xl w-full max-w-md text-center">
+      <h3 id="scannerTitle" class="text-lg font-bold mb-2">QR / Barcode Scan කරන්න</h3>
+      <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">භාණ්ඩයේ QR code එක හෝ Barcode එක camera එක ඉදිරියෙන් අල්ලන්න.</p>
+      <div id="qr-reader" class="w-full rounded-lg overflow-hidden border dark:border-gray-700 bg-black"></div>
+      <p id="scanner-status" class="text-xs text-blue-600 dark:text-blue-400 mt-2">Camera ආරම්භ වෙමින් පවතී...</p>
+      <button onclick="closeScannerModal()" class="mt-4 w-full py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium">Close Scanner</button>
+    </div>
+  </div>
+
+  <div id="productModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4 no-print">
+    <div class="bg-white dark:bg-gray-800 p-5 md:p-6 rounded-xl shadow-xl w-full max-w-md">
+      <h3 id="modalTitle" class="text-xl font-bold mb-4">භාණ්ඩයක් එක් කරන්න</h3>
+      <input type="hidden" id="prod-id">
+      <div class="space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-sm font-medium">Item Code</label>
+            <input type="text" id="prod-code" placeholder="උදා: R01" class="w-full border dark:border-gray-600 dark:bg-gray-700 px-3 py-2 rounded-lg mt-1 text-sm uppercase">
+          </div>
+          <div>
+            <label class="text-sm font-medium">ඒකකය (Unit)</label>
+            <select id="prod-unit" class="w-full border dark:border-gray-600 px-3 py-2 rounded-lg mt-1 text-sm bg-white dark:bg-gray-700">
+              <option value="pcs">pcs (කෑලි)</option>
+              <option value="kg">kg (කිලෝ)</option>
+              <option value="L">L (ලීටර්)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="text-sm font-medium">භාණ්ඩයේ නම</label>
+          <input type="text" id="prod-name" placeholder="උදා: සීනි" class="w-full border dark:border-gray-600 dark:bg-gray-700 px-3 py-2 rounded-lg mt-1 text-sm">
+        </div>
+        <div>
+          <label class="text-sm font-medium">කාණ්ඩය</label>
+          <input type="text" id="prod-category" placeholder="උදා: සහල්, බීම, සබන්" class="w-full border dark:border-gray-600 dark:bg-gray-700 px-3 py-2 rounded-lg mt-1 text-sm">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-sm font-medium">විකුණුම් මිල (Rs.)</label>
+            <input type="number" step="0.01" id="prod-price" class="w-full border dark:border-gray-600 dark:bg-gray-700 px-3 py-2 rounded-lg mt-1 text-sm">
+          </div>
+          <div>
+            <label class="text-sm font-medium">ප්‍රමාණය (Qty)</label>
+            <input type="number" step="0.01" id="prod-qty" class="w-full border dark:border-gray-600 dark:bg-gray-700 px-3 py-2 rounded-lg mt-1 text-sm">
+          </div>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 mt-6">
+        <button onclick="closeProductModal()" class="px-4 py-2 bg-gray-200 dark:bg-gray-700 rounded-lg text-sm">Cancel</button>
+        <button onclick="saveProduct()" class="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-medium">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="passwordLoginModal" class="fixed inset-0 bg-black/60 hidden items-center justify-center z-50 p-4 no-print">
+    <div class="bg-white dark:bg-gray-800 p-6 rounded-xl shadow-xl w-full max-w-sm text-center">
+      <div class="w-12 h-12 bg-purple-100 dark:bg-purple-900/50 text-purple-600 dark:text-purple-400 rounded-full flex items-center justify-center mx-auto mb-3 text-xl">
+        <i class="fa-solid fa-lock"></i>
+      </div>
+      <h3 class="text-xl font-bold mb-1">Owner Login</h3>
+      <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">ආදායම සහ ලාභය බැලීමට මුරපදය ඇතුළත් කරන්න.</p>
+      <input type="password" id="owner-login-input" placeholder="Password" class="w-full border dark:border-gray-600 dark:bg-gray-700 px-3 py-2 rounded-lg mb-2 text-center text-lg tracking-widest">
+      <p id="login-error" class="text-red-500 text-xs mb-3 hidden">මුරපදය වැරදියි!</p>
+      <div class="flex gap-2">
+        <button onclick="closeLoginModal()" class="w-1/2 py-2 bg-gray-200 dark:bg-gray-700 rounded-lg">Cancel</button>
+        <button onclick="verifyOwnerPassword()" class="w-1/2 py-2 bg-purple-600 text-white rounded-lg font-medium">Login</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="changePasswordModal" class="fixed inset-0 bg-black/60 hidden items-center justify-center z-50 p-4 no-print">
+    <div class="bg-white dark:bg-gray-800 p-6 rounded-xl shadow-xl w-full max-w-sm">
+      <h3 class="text-lg font-bold mb-4">Password වෙනස් කරන්න</h3>
+      <div class="space-y-3">
+        <div>
+          <label class="text-sm">වත්මන් මුරපදය (Current)</label>
+          <input type="password" id="old-pass" class="w-full border dark:border-gray-600 dark:bg-gray-700 px-3 py-2 rounded-lg mt-1">
+        </div>
+        <div>
+          <label class="text-sm">අලුත් මුරපදය (New)</label>
+          <input type="password" id="new-pass" class="w-full border dark:border-gray-600 dark:bg-gray-700 px-3 py-2 rounded-lg mt-1">
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 mt-5">
+        <button onclick="closeChangePasswordModal()" class="px-4 py-2 bg-gray-200 dark:bg-gray-700 rounded-lg">Cancel</button>
+        <button onclick="saveNewPassword()" class="px-4 py-2 bg-purple-600 text-white rounded-lg">Update</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwtMkTQCuCyGzbSDPS6T7ks3SsDgvRpkQ5alBb_fcBSQp9T0iSjX3hftuBIuIPgDvtNkQ/exec';
+
+    let products = JSON.parse(localStorage.getItem('fm_products')) || [
+      { id: 1, code: 'R01', name: 'සම්බා සහල්', category: 'සහල්', unit: 'kg', cost: 210, price: 240, qty: 25.5 },
+      { id: 2, code: 'S01', name: 'සීනි', category: 'අත්‍යවශ්‍ය', unit: 'kg', cost: 250, price: 280, qty: 4 },
+      { id: 3, code: 'M01', name: 'කිරිපිටි 400g', category: 'කිරි ආහාර', unit: 'pcs', cost: 980, price: 1050, qty: 10 },
+      { id: 4, code: 'O01', name: 'පොල් තෙල්', category: 'තෙල්', unit: 'L', cost: 580, price: 650, qty: 8.5 }
+    ];
+    let sales = JSON.parse(localStorage.getItem('fm_sales')) || [];
+    let expenses = JSON.parse(localStorage.getItem('fm_expenses')) || [];
+    let ownerPassword = localStorage.getItem('fm_owner_pass') || '1234';
+    let currentOwnerTab = 'daily';
+    let cart = [];
+    let weeklyChartInstance = null;
+    let ownerAutoSyncTimer = null;
+
+    let html5QrCode = null;
+    let scannerMode = 'cashier';
+
+    function setSyncStatus(text, isError = false) {
+      const cls = isError ? 'text-red-500 font-medium' : 'text-green-600 dark:text-green-400 font-medium';
+      const el = document.getElementById('sync-status');
+      const elMob = document.getElementById('sync-status-mobile');
+      if (el) { el.textContent = text; el.className = cls; }
+      if (elMob) { elMob.textContent = text; elMob.className = 'md:hidden text-xs ' + cls; }
+    }
+
+    async function pushToCloud() {
+      localStorage.setItem('fm_products', JSON.stringify(products));
+      localStorage.setItem('fm_sales', JSON.stringify(sales));
+      localStorage.setItem('fm_expenses', JSON.stringify(expenses));
+      if (!APPS_SCRIPT_URL) return;
+      try {
+        setSyncStatus('Syncing to Sheet...');
+        await fetch(APPS_SCRIPT_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'syncAll', products, sales, expenses })
+        });
+        setSyncStatus('Synced ✓');
+      } catch (err) {
+        setSyncStatus('Offline / Retry', true);
+      }
+    }
+
+    async function pullFromCloud(showAlert = false) {
+      if (!APPS_SCRIPT_URL) return;
+      try {
+        setSyncStatus('Syncing...');
+        const res = await fetch(APPS_SCRIPT_URL + '?t=' + Date.now());
+        const data = await res.json();
+        if (data && data.ok) {
+          if (Array.isArray(data.products) && data.products.length > 0) {
+            products = data.products;
+            localStorage.setItem('fm_products', JSON.stringify(products));
+          }
+          if (Array.isArray(data.sales)) {
+            sales = data.sales;
+            localStorage.setItem('fm_sales', JSON.stringify(sales));
+          }
+          if (Array.isArray(data.expenses)) {
+            expenses = data.expenses;
+            localStorage.setItem('fm_expenses', JSON.stringify(expenses));
+          }
+          if (data.ownerPassword) {
+            ownerPassword = String(data.ownerPassword);
+            localStorage.setItem('fm_owner_pass', ownerPassword);
+          }
+          const lastSyncEl = document.getElementById('owner-last-sync');
+          if (lastSyncEl) {
+            lastSyncEl.textContent = '(Updated: ' + new Date().toLocaleTimeString() + ')';
+          }
+          setSyncStatus('Synced ✓');
+          refreshCurrentPageView();
+          if (showAlert) alert('Google Sheet සමග දත්ත Sync විය!');
+        }
+      } catch (err) {
+        setSyncStatus('Sync Error', true);
+        if (showAlert) alert('Sync කිරීමේදී ගැටලුවක් ඇති විය.');
+      }
+    }
+
+    function refreshCurrentPageView() {
+      const activeSection = Array.from(document.querySelectorAll('main > section'))
+        .find(sec => !sec.classList.contains('hidden-page'));
+      if (!activeSection) return;
+      const id = activeSection.id.replace('page-', '');
+      if (id === 'dashboard') renderDashboard();
+      if (id === 'stock') renderStockTable();
+      if (id === 'cashier') { renderPosProducts(); renderCart(); }
+      if (id === 'expenses') renderExpensesPage();
+      if (id === 'owner') renderOwnerPage();
+    }
+
+    function startOwnerAutoSync() {
+      stopOwnerAutoSync();
+      pullFromCloud(false);
+      ownerAutoSyncTimer = setInterval(() => {
+        pullFromCloud(false);
+      }, 10000);
+    }
+
+    function stopOwnerAutoSync() {
+      if (ownerAutoSyncTimer) {
+        clearInterval(ownerAutoSyncTimer);
+        ownerAutoSyncTimer = null;
+      }
+    }
+
+    // Camera Scanner
+    async function openScannerModal(mode) {
+      scannerMode = mode;
+      const titleMap = {
+        stock: 'Stock සඳහා QR / Barcode Scan කරන්න',
+        wiyadam: 'Wiyadam සඳහා භාණ්ඩය Scan කරන්න',
+        cashier: 'Bill එකට භාණ්ඩය Scan කරන්න'
+      };
+      document.getElementById('scannerTitle').textContent = titleMap[mode] || 'QR / Barcode Scan කරන්න';
+      document.getElementById('scanner-status').textContent = 'Camera ආරම්භ වෙමින් පවතී...';
+      document.getElementById('scannerModal').classList.remove('hidden');
+      document.getElementById('scannerModal').classList.add('flex');
+
+      try {
+        if (!html5QrCode) html5QrCode = new Html5Qrcode("qr-reader");
+        await html5QrCode.start(
+          { facingMode: "environment" },
+          { fps: 10, qrbox: { width: 220, height: 220 } },
+          (decodedText) => handleScannedCode(decodedText.trim().toUpperCase()),
+          () => {}
+        );
+        document.getElementById('scanner-status').textContent = 'QR Code / Barcode එක camera එකට පෙන්වන්න.';
+      } catch (err) {
+        document.getElementById('scanner-status').textContent = 'Camera විවෘත කළ නොහැක: ' + err;
+      }
+    }
+
+    async function closeScannerModal() {
+      if (html5QrCode && html5QrCode.isScanning) {
+        try { await html5QrCode.stop(); } catch (e) {}
+      }
+      document.getElementById('scannerModal').classList.add('hidden');
+      document.getElementById('scannerModal').classList.remove('flex');
+    }
+
+    async function handleScannedCode(code) {
+      if (!code) return;
+      await closeScannerModal();
+
+      if (scannerMode === 'wiyadam') {
+        const sel = document.getElementById('exp-stock-product');
+        const existing = products.find(p => p.code && p.code.toUpperCase() === code);
+        if (existing) {
+          sel.value = String(existing.id);
+          toggleNewItemFields();
+          document.getElementById('exp-stock-qty').focus();
+          alert(`භාණ්ඩය තෝරාගන්නා ලදී: [${existing.code}] ${existing.name}`);
+        } else {
+          sel.value = 'NEW';
+          toggleNewItemFields();
+          document.getElementById('exp-new-code').value = code;
+          document.getElementById('exp-new-name').focus();
+          alert(`අලුත් Code එකක් Scan විය: ${code}`);
+        }
+      } else if (scannerMode === 'stock') {
+        const existing = products.find(p => p.code && p.code.toUpperCase() === code);
+        if (existing) {
+          editProduct(existing.id);
+        } else {
+          openProductModal(false);
+          document.getElementById('prod-code').value = code;
+        }
+      } else {
+        const prod = products.find(p => p.code && p.code.toUpperCase() === code);
+        if (!prod) {
+          alert(`"${code}" කේතයට අදාළ භාණ්ඩයක් Stock එකේ නැත!`);
+          return;
+        }
+        const qty = parseFloat(document.getElementById('pos-code-qty').value) || 1;
+        addToCart(prod.id, qty);
+      }
+    }
+
+    // Dark Mode
+    function applyDarkMode(isDark) {
+      const html = document.documentElement;
+      if (isDark) {
+        html.classList.add('dark');
+        document.getElementById('darkModeIcon').className = 'fa-solid fa-sun mr-1.5';
+        document.getElementById('darkModeText').textContent = 'Light Mode';
+      } else {
+        html.classList.remove('dark');
+        document.getElementById('darkModeIcon').className = 'fa-solid fa-moon mr-1.5';
+        document.getElementById('darkModeText').textContent = 'Dark Mode';
+      }
+      localStorage.setItem('fm_dark_mode', isDark ? '1' : '0');
+      if (currentOwnerTab === 'weekly' && !document.getElementById('page-owner').classList.contains('hidden-page')) {
+        renderOwnerPage();
+      }
+    }
+    function toggleDarkMode() { applyDarkMode(!document.documentElement.classList.contains('dark')); }
+
+    function saveData() { pushToCloud(); }
+
+    function showPage(pageId) {
+      document.querySelectorAll('main > section').forEach(sec => sec.classList.add('hidden-page'));
+      document.getElementById('page-' + pageId).classList.remove('hidden-page');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active-nav'));
+      const activeBtn = document.getElementById('nav-' + pageId);
+      if (activeBtn) activeBtn.classList.add('active-nav');
+
+      if (pageId === 'owner') {
+        startOwnerAutoSync();
+        renderOwnerPage();
+      } else {
+        stopOwnerAutoSync();
+      }
+
+      if (pageId === 'dashboard') renderDashboard();
+      if (pageId === 'stock') renderStockTable();
+      if (pageId === 'cashier') { renderPosProducts(); renderCart(); }
+      if (pageId === 'expenses') renderExpensesPage();
+    }
+
+    document.getElementById('pos-code-input').addEventListener('keypress', (e) => { if (e.key === 'Enter') addByCode(); });
+    document.getElementById('pos-code-qty').addEventListener('keypress', (e) => { if (e.key === 'Enter') addByCode(); });
+
+    // Secret 3-Click Logo Trigger
+    let logoClicks = 0, logoTimer = null;
+    document.getElementById('secretLogo').addEventListener('click', () => {
+      logoClicks++;
+      if (logoClicks === 1) logoTimer = setTimeout(() => { logoClicks = 0; }, 1500);
+      if (logoClicks === 3) { clearTimeout(logoTimer); logoClicks = 0; openLoginModal(); }
+    });
+
+    function openLoginModal() {
+      document.getElementById('owner-login-input').value = '';
+      document.getElementById('login-error').classList.add('hidden');
+      document.getElementById('passwordLoginModal').classList.remove('hidden');
+      document.getElementById('passwordLoginModal').classList.add('flex');
+    }
+    function closeLoginModal() {
+      document.getElementById('passwordLoginModal').classList.add('hidden');
+      document.getElementById('passwordLoginModal').classList.remove('flex');
+    }
+    function verifyOwnerPassword() {
+      if (document.getElementById('owner-login-input').value === ownerPassword) {
+        closeLoginModal(); showPage('owner');
+      } else {
+        document.getElementById('login-error').classList.remove('hidden');
+      }
+    }
+
+    function openPasswordChangeModal() {
+      document.getElementById('old-pass').value = '';
+      document.getElementById('new-pass').value = '';
+      document.getElementById('changePasswordModal').classList.remove('hidden');
+      document.getElementById('changePasswordModal').classList.add('flex');
+    }
+    function closeChangePasswordModal() {
+      document.getElementById('changePasswordModal').classList.add('hidden');
+      document.getElementById('changePasswordModal').classList.remove('flex');
+    }
+    async function saveNewPassword() {
+      const oldP = document.getElementById('old-pass').value;
+      const newP = document.getElementById('new-pass').value.trim();
+      if (oldP !== ownerPassword) { alert('වත්මන් මුරපදය වැරදියි!'); return; }
+      if (newP.length < 3) { alert('අලුත් මුරපදය අවම වශයෙන් අකුරු/ඉලක්කම් 3ක් විය යුතුය.'); return; }
+      ownerPassword = newP;
+      localStorage.setItem('fm_owner_pass', ownerPassword);
+      if (APPS_SCRIPT_URL) {
+        try {
+          await fetch(APPS_SCRIPT_URL, {
+            method: 'POST', mode: 'no-cors',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'updatePassword', newPassword: ownerPassword })
+          });
+        } catch (e) {}
+      }
+      alert('මුරපදය සාර්ථකව වෙනස් කරන ලදී!');
+      closeChangePasswordModal();
+    }
+
+    // Dashboard
+    function renderDashboard() {
+      document.getElementById('dash-total-items').textContent = products.length;
+      const lowStockItems = products.filter(p => p.qty < 5);
+      document.getElementById('dash-low-stock').textContent = lowStockItems.length;
+      const today = new Date().toLocaleDateString();
+      document.getElementById('dash-today-bills').textContent = sales.filter(s => s.date === today).length;
+      document.getElementById('dash-low-stock-list').innerHTML = lowStockItems.length ? lowStockItems.map(p => `
+        <tr class="border-b dark:border-gray-700 hover:bg-red-50 dark:hover:bg-red-950/30">
+          <td class="p-3 font-mono text-xs font-bold">${p.code || '-'}</td>
+          <td class="p-3 font-medium">${p.name}</td>
+          <td class="p-3 text-gray-500 dark:text-gray-400">${p.category}</td>
+          <td class="p-3 font-bold text-red-600 dark:text-red-400">${Number(p.qty)} ${p.unit || 'pcs'}</td>
+        </tr>
+      `).join('') : `<tr><td colspan="4" class="p-4 text-center text-gray-400">සියලුම භාණ්ඩ ප්‍රමාණවත් ලෙස ඇත.</td></tr>`;
+    }
+
+    // Stock
+    function renderStockTable() {
+      document.getElementById('stock-table-body').innerHTML = products.map(p => `
+        <tr class="border-b dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/40">
+          <td class="p-3 md:p-4 font-mono text-sm font-bold text-blue-700 dark:text-blue-400">${p.code || '-'}</td>
+          <td class="p-3 md:p-4 font-medium">${p.name}</td>
+          <td class="p-3 md:p-4 text-gray-500 dark:text-gray-400">${p.category}</td>
+          <td class="p-3 md:p-4 text-gray-600 dark:text-gray-300">${p.cost > 0 ? `Rs. ${Number(p.cost).toFixed(2)}` : `<span class="text-xs text-orange-500">Wiyadam වලින් දමන්න</span>`}</td>
+          <td class="p-3 md:p-4 font-medium">Rs. ${Number(p.price).toFixed(2)} / ${p.unit || 'pcs'}</td>
+          <td class="p-3 md:p-4 font-bold ${p.qty < 5 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'}">${Number(p.qty)} ${p.unit || 'pcs'}</td>
+          <td class="p-3 md:p-4 text-center space-x-1 md:space-x-2">
+            <button onclick="editProduct(${p.id})" class="text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-gray-700 p-2 rounded"><i class="fa-solid fa-pen"></i></button>
+            <button onclick="deleteProduct(${p.id})" class="text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-gray-700 p-2 rounded"><i class="fa-solid fa-trash"></i></button>
+          </td>
+        </tr>
+      `).join('');
+    }
+    function openProductModal(isEdit = false) {
+      document.getElementById('modalTitle').textContent = isEdit ? 'භාණ්ඩය වෙනස් කරන්න' : 'අලුත් භාණ්ඩයක් එක් කරන්න';
+      if (!isEdit) {
+        document.getElementById('prod-id').value = '';
+        document.getElementById('prod-code').value = '';
+        document.getElementById('prod-unit').value = 'pcs';
+        document.getElementById('prod-name').value = '';
+        document.getElementById('prod-category').value = '';
+        document.getElementById('prod-price').value = '';
+        document.getElementById('prod-qty').value = '';
+      }
+      document.getElementById('productModal').classList.remove('hidden');
+      document.getElementById('productModal').classList.add('flex');
+    }
+    function closeProductModal() {
+      document.getElementById('productModal').classList.add('hidden');
+      document.getElementById('productModal').classList.remove('flex');
+    }
+    function saveProduct() {
+      const id = document.getElementById('prod-id').value;
+      const code = document.getElementById('prod-code').value.trim().toUpperCase();
+      const unit = document.getElementById('prod-unit').value;
+      const name = document.getElementById('prod-name').value.trim();
+      const category = document.getElementById('prod-category').value.trim() || 'වෙනත්';
+      const price = parseFloat(document.getElementById('prod-price').value);
+      const qty = parseFloat(document.getElementById('prod-qty').value);
+      if (!code || !name || isNaN(price) || isNaN(qty)) { alert('සියලු විස්තර නිවැරදිව පුරවන්න.'); return; }
+      if (id) {
+        const idx = products.findIndex(p => p.id == id);
+        if (idx > -1) products[idx] = { id: Number(id), code, name, category, unit, cost: products[idx].cost || 0, price, qty };
+      } else {
+        if (products.some(p => p.code && p.code.toUpperCase() === code)) { alert('මෙම Item Code එක දැනටමත් ඇත!'); return; }
+        products.push({ id: Date.now(), code, name, category, unit, cost: 0, price, qty });
+      }
+      saveData(); closeProductModal(); renderStockTable();
+    }
+    function editProduct(id) {
+      const p = products.find(x => x.id === id);
+      if (!p) return;
+      document.getElementById('prod-id').value = p.id;
+      document.getElementById('prod-code').value = p.code || '';
+      document.getElementById('prod-unit').value = p.unit || 'pcs';
+      document.getElementById('prod-name').value = p.name;
+      document.getElementById('prod-category').value = p.category;
+      document.getElementById('prod-price').value = p.price;
+      document.getElementById('prod-qty').value = p.qty;
+      openProductModal(true);
+    }
+    function deleteProduct(id) {
+      if (confirm('මෙම භාණ්ඩය ඉවත් කිරීමට විශ්වාසද?')) {
+        products = products.filter(p => p.id !== id);
+        saveData(); renderStockTable();
+      }
+    }
+
+    // Expenses
+    function renderExpensesPage() {
+      const sel = document.getElementById('exp-stock-product');
+      const prevVal = sel.value;
+      sel.innerHTML = `<option value="NEW" class="font-bold text-blue-700">+ අලුත් භාණ්ඩයක් (Add New Item)</option>` +
+        products.map(p => `<option value="${p.id}">[${p.code}] ${p.name} (${p.unit || 'pcs'})</option>`).join('');
+      if (prevVal && (prevVal === 'NEW' || products.some(p => String(p.id) === String(prevVal)))) sel.value = prevVal;
+      else if (products.length > 0) sel.value = products[0].id;
+      toggleNewItemFields(); calcUnitCostPreview();
+      document.getElementById('expenses-table-body').innerHTML = expenses.length ? expenses.map(e => `
+        <tr class="border-b dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/40">
+          <td class="p-3 text-xs md:text-sm text-gray-500 dark:text-gray-400">${e.date}</td>
+          <td class="p-3"><span class="text-xs font-bold px-2 py-1 rounded ${e.type === 'stock' ? 'bg-blue-100 text-blue-700' : 'bg-orange-100 text-orange-700'}">${e.category}</span></td>
+          <td class="p-3 text-xs md:text-sm">${e.description}</td>
+          <td class="p-3 text-right font-bold text-xs md:text-sm">Rs. ${Number(e.amount).toFixed(2)}</td>
+          <td class="p-3 text-center"><button onclick="deleteExpense(${e.id})" class="text-red-500 p-1.5 rounded"><i class="fa-solid fa-trash"></i></button></td>
+        </tr>
+      `).join('') : `<tr><td colspan="5" class="p-4 text-center text-gray-400">වියදම් ඇතුළත් කර නැත.</td></tr>`;
+    }
+    function toggleNewItemFields() {
+      const isNew = document.getElementById('exp-stock-product').value === 'NEW';
+      document.getElementById('exp-new-item-fields').classList.toggle('hidden', !isNew);
+      document.getElementById('exp-add-stock-wrap').classList.toggle('hidden', isNew);
+    }
+    function calcUnitCostPreview() {
+      const qty = parseFloat(document.getElementById('exp-stock-qty').value);
+      const total = parseFloat(document.getElementById('exp-stock-total').value);
+      document.getElementById('exp-unit-cost-preview').textContent = (qty > 0 && total >= 0 ? total / qty : 0).toFixed(2);
+    }
+    function saveStockPurchase() {
+      const selVal = document.getElementById('exp-stock-product').value;
+      const qty = parseFloat(document.getElementById('exp-stock-qty').value);
+      const total = parseFloat(document.getElementById('exp-stock-total').value);
+      if (isNaN(qty) || qty <= 0 || isNaN(total) || total <= 0) { alert('Qty සහ මුළු වියදම නිවැරදිව දමන්න.'); return; }
+      const unitCost = parseFloat((total / qty).toFixed(2));
+      let descName = '', descUnit = 'pcs';
+      if (selVal === 'NEW') {
+        const code = document.getElementById('exp-new-code').value.trim().toUpperCase();
+        const name = document.getElementById('exp-new-name').value.trim();
+        const unit = document.getElementById('exp-new-unit').value;
+        const cat = document.getElementById('exp-new-cat').value.trim() || 'වෙනත්';
+        const sellPrice = parseFloat(document.getElementById('exp-new-sellprice').value);
+        if (!code || !name || isNaN(sellPrice) || sellPrice <= 0) { alert('අලුත් භාණ්ඩයේ විස්තර පුරවන්න.'); return; }
+        if (products.some(p => p.code && p.code.toUpperCase() === code)) { alert('මෙම Item Code එක දැනටමත් ඇත!'); return; }
+        products.push({ id: Date.now(), code, name, category: cat, unit, cost: unitCost, price: sellPrice, qty: parseFloat(qty.toFixed(3)) });
+        descName = name; descUnit = unit;
+        ['exp-new-code','exp-new-name','exp-new-cat','exp-new-sellprice'].forEach(i => document.getElementById(i).value = '');
+      } else {
+        const prod = products.find(p => p.id === Number(selVal));
+        if (!prod) return;
+        prod.cost = unitCost;
+        if (document.getElementById('exp-add-to-stock').checked) prod.qty = parseFloat((Number(prod.qty) + qty).toFixed(3));
+        descName = prod.name; descUnit = prod.unit || 'pcs';
+      }
+      const now = new Date();
+      expenses.unshift({ id: Date.now() + 1, date: now.toLocaleDateString(), isoDate: now.toISOString().slice(0, 10), type: 'stock', category: 'බඩු මිලදී ගැනීම', description: `${descName} (${qty} ${descUnit}) - 1 ${descUnit} = Rs. ${unitCost.toFixed(2)}`, amount: total });
+      saveData();
+      document.getElementById('exp-stock-qty').value = '';
+      document.getElementById('exp-stock-total').value = '';
+      alert('බඩු වියදම සුරකින ලදී!');
+      renderExpensesPage();
+    }
+    function saveBillExpense() {
+      const cat = document.getElementById('exp-bill-cat').value;
+      const note = document.getElementById('exp-bill-note').value.trim() || cat;
+      const amount = parseFloat(document.getElementById('exp-bill-amount').value);
+      if (isNaN(amount) || amount <= 0) { alert('නිවැරදි මුදලක් දමන්න.'); return; }
+      const now = new Date();
+      expenses.unshift({ id: Date.now(), date: now.toLocaleDateString(), isoDate: now.toISOString().slice(0, 10), type: 'bill', category: cat, description: note, amount });
+      saveData();
+      document.getElementById('exp-bill-note').value = '';
+      document.getElementById('exp-bill-amount').value = '';
+      alert('බිල්පත් වියදම සුරකින ලදී!');
+      renderExpensesPage();
+    }
+    function deleteExpense(id) {
+      if (confirm('වියදම් වාර්තාව ඉවත් කරන්නද?')) {
+        expenses = expenses.filter(e => e.id !== id);
+        saveData(); renderExpensesPage();
+      }
+    }
+
+    // Cashier POS
+    function renderPosProducts() {
+      const query = document.getElementById('pos-search').value.toLowerCase();
+      const filtered = products.filter(p => (p.name.toLowerCase().includes(query) || (p.code && p.code.toLowerCase().includes(query))) && p.qty > 0);
+      document.getElementById('pos-products-grid').innerHTML = filtered.map(p => `
+        <div onclick="promptAddToCart(${p.id})" class="border dark:border-gray-700 p-3 rounded-xl cursor-pointer hover:border-green-500 hover:bg-green-50 dark:hover:bg-gray-700/60 transition">
+          <div class="flex justify-between items-center mb-1">
+            <span class="text-[11px] font-mono bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-bold">${p.code || '-'}</span>
+            <span class="text-xs text-gray-500 dark:text-gray-400">${Number(p.qty)} ${p.unit || 'pcs'}</span>
+          </div>
+          <p class="font-bold text-sm truncate">${p.name}</p>
+          <p class="text-green-700 dark:text-green-400 font-bold text-sm mt-1">Rs. ${Number(p.price).toFixed(2)} / ${p.unit || 'pcs'}</p>
+        </div>
+      `).join('');
+    }
+    function addByCode() {
+      const codeInput = document.getElementById('pos-code-input');
+      const qtyInput = document.getElementById('pos-code-qty');
+      const code = codeInput.value.trim().toUpperCase();
+      const qty = parseFloat(qtyInput.value);
+      if (!code || isNaN(qty) || qty <= 0) return;
+      const prod = products.find(p => p.code && p.code.toUpperCase() === code);
+      if (!prod) { alert(`"${code}" හමු නොවීය!`); return; }
+      addToCart(prod.id, qty);
+      codeInput.value = ''; qtyInput.value = '1'; codeInput.focus();
+    }
+    function promptAddToCart(id) {
+      const prod = products.find(p => p.id === id);
+      if (!prod) return;
+      if (prod.unit === 'kg' || prod.unit === 'L') {
+        const val = prompt(`${prod.name} - ප්‍රමාණය (${prod.unit}) දමන්න:`, '1');
+        if (val === null) return;
+        const qty = parseFloat(val);
+        if (isNaN(qty) || qty <= 0) return;
+        addToCart(id, qty);
+      } else addToCart(id, 1);
+    }
+    function addToCart(id, addQty = 1) {
+      const prod = products.find(p => p.id === id);
+      if (!prod || prod.qty <= 0) return;
+      const existing = cart.find(item => item.id === id);
+      const currentQty = existing ? existing.qty : 0;
+      if (currentQty + addQty > prod.qty) { alert(`තොගයේ ඇත්තේ ${prod.qty} ${prod.unit || 'pcs'} පමණි!`); return; }
+      if (existing) existing.qty = parseFloat((existing.qty + addQty).toFixed(3));
+      else cart.push({ id: prod.id, code: prod.code, name: prod.name, unit: prod.unit || 'pcs', cost: prod.cost || 0, price: prod.price, qty: parseFloat(addQty.toFixed(3)) });
+      renderCart();
+    }
+    function updateCartQty(id, newQtyVal) {
+      const prod = products.find(p => p.id === id);
+      const item = cart.find(x => x.id === id);
+      if (!prod || !item) return;
+      const qty = parseFloat(newQtyVal);
+      if (isNaN(qty) || qty <= 0) {
+        if (confirm(`${item.name} බිලෙන් ඉවත් කරන්නද?`)) removeFromCart(id); else renderCart();
+        return;
+      }
+      if (qty > prod.qty) { alert(`තොගයේ ඇත්තේ ${prod.qty} ${prod.unit || 'pcs'} පමණි!`); item.qty = prod.qty; }
+      else item.qty = parseFloat(qty.toFixed(3));
+      renderCart();
+    }
+    function stepCartQty(id, delta) {
+      const item = cart.find(x => x.id === id);
+      if (item) updateCartQty(id, parseFloat((Number(item.qty) + delta).toFixed(3)));
+    }
+    function removeFromCart(id) { cart = cart.filter(item => item.id !== id); renderCart(); }
+    function clearCart() { cart = []; document.getElementById('pos-cash-paid').value = ''; renderCart(); }
+
+    function updateChangePreview() {
+      const total = parseFloat(document.getElementById('pos-total').textContent) || 0;
+      const paid = parseFloat(document.getElementById('pos-cash-paid').value) || 0;
+      const change = paid > total ? paid - total : 0;
+      document.getElementById('pos-cash-change').textContent = change.toFixed(2);
+    }
+
+    function renderCart() {
+      let total = 0;
+      document.getElementById('pos-cart-items').innerHTML = cart.map(item => {
+        const sub = item.price * item.qty;
+        total += sub;
+        const stepVal = (item.unit === 'kg' || item.unit === 'L') ? 0.25 : 1;
+        return `
+          <div class="border-b dark:border-gray-700 pb-2.5 space-y-1.5">
+            <div class="flex justify-between items-start gap-2">
+              <div class="min-w-0">
+                <p class="font-medium text-sm truncate"><span class="text-xs font-mono text-blue-600 dark:text-blue-400">[${item.code || '-'}]</span> ${item.name}</p>
+                <p class="text-[11px] text-gray-500 dark:text-gray-400">Rs. ${Number(item.price).toFixed(2)} / ${item.unit}</p>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="font-bold text-sm">Rs. ${sub.toFixed(2)}</span>
+                <button onclick="removeFromCart(${item.id})" class="text-red-500 text-xs p-1"><i class="fa-solid fa-xmark"></i></button>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button onclick="stepCartQty(${item.id}, -${stepVal})" class="w-7 h-7 rounded bg-gray-200 dark:bg-gray-700 font-bold text-sm">-</button>
+              <input type="number" step="0.01" min="0.01" value="${item.qty}" onchange="updateCartQty(${item.id}, this.value)" class="w-20 h-7 text-center text-xs font-bold border dark:border-gray-600 dark:bg-gray-700 rounded">
+              <button onclick="stepCartQty(${item.id}, ${stepVal})" class="w-7 h-7 rounded bg-gray-200 dark:bg-gray-700 font-bold text-sm">+</button>
+              <span class="text-xs text-gray-500 ml-0.5">${item.unit}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+      document.getElementById('pos-total').textContent = total.toFixed(2);
+      updateChangePreview();
+    }
+
+    function checkout() {
+      if (cart.length === 0) { alert('බිල්පතට භාණ්ඩ තෝරා නැත!'); return; }
+      let total = 0, totalProfit = 0, summary = [], itemRows = '';
+      cart.forEach(item => {
+        const sub = item.price * item.qty;
+        total += sub;
+        totalProfit += (sub - (item.cost || 0) * item.qty);
+        summary.push(`${item.name} (${item.qty} ${item.unit})`);
+        const prod = products.find(p => p.id === item.id);
+        if (prod) prod.qty = Math.max(0, parseFloat((prod.qty - item.qty).toFixed(3)));
+        itemRows += `
+          <tr><td colspan="3" style="padding-top:3px; font-weight:bold;">${item.name}</td></tr>
+          <tr>
+            <td style="padding-bottom:3px;">${item.qty} ${item.unit}</td>
+            <td style="text-align:right; padding-bottom:3px;">x ${Number(item.price).toFixed(2)}</td>
+            <td style="text-align:right; padding-bottom:3px;">${sub.toFixed(2)}</td>
+          </tr>`;
+      });
+
+      const paidInput = parseFloat(document.getElementById('pos-cash-paid').value);
+      const paid = !isNaN(paidInput) && paidInput >= total ? paidInput : total;
+      const change = paid - total;
+
+      const now = new Date();
+      const billNo = 'FM-' + now.getTime().toString().slice(-6);
+      sales.unshift({
+        id: Date.now(), date: now.toLocaleDateString(), isoDate: now.toISOString().slice(0, 10),
+        time: now.toLocaleTimeString(), items: summary.join(', '), total, profit: totalProfit, paid, change
+      });
+
+      document.getElementById('receipt-print-area').innerHTML = `
+        <div style="text-align:center; border-bottom:1px dashed #000; padding-bottom:4px; margin-bottom:4px;">
+          <div style="font-size:15px; font-weight:bold; letter-spacing:1px;">FRESHMART</div>
+          <div style="font-size:10px;">GROCERY &amp; SUPERMARKET</div>
+          <div style="font-size:10px; margin-top:2px;">Bill: ${billNo} | ${now.toLocaleDateString()} ${now.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</div>
+        </div>
+        <table style="width:100%; border-collapse:collapse; font-size:11px; border-bottom:1px dashed #000; margin-bottom:4px;">
+          <thead><tr style="border-bottom:1px dashed #000;"><th style="text-align:left;">ITEM/QTY</th><th style="text-align:right;">PRICE</th><th style="text-align:right;">AMT</th></tr></thead>
+          <tbody>${itemRows}</tbody>
+        </table>
+        <table style="width:100%; font-size:12px; font-weight:bold; margin:4px 0;">
+          <tr><td>TOTAL (Rs.)</td><td style="text-align:right;">${total.toFixed(2)}</td></tr>
+          <tr><td style="font-weight:normal;">CASH PAID</td><td style="text-align:right; font-weight:normal;">${paid.toFixed(2)}</td></tr>
+          <tr><td>BALANCE</td><td style="text-align:right;">${change.toFixed(2)}</td></tr>
+        </table>
+        <div style="text-align:center; border-top:1px dashed #000; padding-top:5px; margin-top:5px; font-size:10px;">
+          THANK YOU! COME AGAIN<br>ස්තූතියි! නැවත එන්න.
+        </div>
+      `;
+
+      saveData();
+      cart = [];
+      document.getElementById('pos-cash-paid').value = '';
+      renderPosProducts(); renderCart();
+      setTimeout(() => { window.print(); }, 100);
+    }
+
+    // Owner Panel
+    function switchOwnerTab(tab) {
+      currentOwnerTab = tab;
+      document.querySelectorAll('.owner-tab-btn').forEach(b => b.classList.remove('active-owner-tab'));
+      document.getElementById('otab-' + tab).classList.add('active-owner-tab');
+      document.querySelectorAll('.owner-subpage').forEach(s => s.classList.add('hidden'));
+      document.getElementById('owner-sub-' + tab).classList.remove('hidden');
+      renderOwnerPage();
+    }
+    function getSaleMonthKey(s) { return s.isoDate ? String(s.isoDate).slice(0, 7) : new Date().toISOString().slice(0, 7); }
+    function getExpenseMonthKey(e) { return e.isoDate ? String(e.isoDate).slice(0, 7) : new Date().toISOString().slice(0, 7); }
+
+    function renderWeeklyChart(daysData) {
+      const ctx = document.getElementById('weeklyRevenueChart').getContext('2d');
+      const isDark = document.documentElement.classList.contains('dark');
+      const textColor = isDark ? '#e5e7eb' : '#374151';
+      const gridColor = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)';
+      if (weeklyChartInstance) weeklyChartInstance.destroy();
+      weeklyChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: daysData.map(d => d.label),
+          datasets: [
+            { label: 'ආදායම (Revenue Rs.)', data: daysData.map(d => d.revenue), backgroundColor: 'rgba(37, 99, 235, 0.8)', borderRadius: 6 },
+            { label: 'බඩු ලාභය (Profit Rs.)', data: daysData.map(d => d.profit), backgroundColor: 'rgba(22, 163, 74, 0.85)', borderRadius: 6 }
+          ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: textColor } } }, scales: { x: { ticks: { color: textColor }, grid: { color: gridColor } }, y: { beginAtZero: true, ticks: { color: textColor }, grid: { color: gridColor } } } }
+      });
+    }
+
+    function renderOwnerPage() {
+      const now = new Date();
+      const today = now.toLocaleDateString();
+      const monthPicker = document.getElementById('owner-month-picker');
+      if (!monthPicker.value) monthPicker.value = now.toISOString().slice(0, 7);
+      const selectedMonth = monthPicker.value;
+
+      const todaySales = sales.filter(s => s.date === today);
+      const todayBills = expenses.filter(e => e.date === today && e.type === 'bill').reduce((a, e) => a + Number(e.amount || 0), 0);
+      const dailyIncome = todaySales.reduce((a, s) => a + Number(s.total || 0), 0);
+      const dailyGross = todaySales.reduce((a, s) => a + Number(s.profit || 0), 0);
+      document.getElementById('owner-daily-income').textContent = dailyIncome.toFixed(2);
+      document.getElementById('owner-daily-gross').textContent = dailyGross.toFixed(2);
+      document.getElementById('owner-daily-bills').textContent = todayBills.toFixed(2);
+      document.getElementById('owner-daily-net').textContent = (dailyGross - todayBills).toFixed(2);
+      document.getElementById('owner-daily-sales-table').innerHTML = todaySales.length ? todaySales.map(s => `
+        <tr class="border-b dark:border-gray-700"><td class="p-3 text-xs">${s.time}</td><td class="p-3 text-xs">${s.items}</td><td class="p-3 text-right text-xs font-medium">Rs. ${Number(s.total).toFixed(2)}</td><td class="p-3 text-right text-xs font-bold text-green-700 dark:text-green-400">Rs. ${Number(s.profit).toFixed(2)}</td></tr>
+      `).join('') : `<tr><td colspan="4" class="p-4 text-center text-gray-400">අද විකුණුම් නැත.</td></tr>`;
+
+      const last7Days = [];
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(); d.setDate(now.getDate() - i);
+        const localeStr = d.toLocaleDateString();
+        const daySales = sales.filter(s => s.date === localeStr);
+        last7Days.push({
+          label: d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
+          fullDate: localeStr,
+          revenue: daySales.reduce((a, s) => a + Number(s.total || 0), 0),
+          profit: daySales.reduce((a, s) => a + Number(s.profit || 0), 0)
+        });
+      }
+      renderWeeklyChart(last7Days);
+      document.getElementById('owner-weekly-table').innerHTML = last7Days.map(d => `
+        <tr class="border-b dark:border-gray-700"><td class="p-3 text-xs">${d.label} (${d.fullDate})</td><td class="p-3 text-right text-xs font-bold text-blue-600">Rs. ${d.revenue.toFixed(2)}</td><td class="p-3 text-right text-xs font-bold text-green-600">Rs. ${d.profit.toFixed(2)}</td></tr>
+      `).join('');
+
+      const monthSales = sales.filter(s => getSaleMonthKey(s) === selectedMonth);
+      const monthBills = expenses.filter(e => getExpenseMonthKey(e) === selectedMonth && e.type === 'bill').reduce((a, e) => a + Number(e.amount || 0), 0);
+      const monthlyIncome = monthSales.reduce((a, s) => a + Number(s.total || 0), 0);
+      const monthlyGross = monthSales.reduce((a, s) => a + Number(s.profit || 0), 0);
+      document.getElementById('owner-monthly-income').textContent = monthlyIncome.toFixed(2);
+      document.getElementById('owner-monthly-gross').textContent = monthlyGross.toFixed(2);
+      document.getElementById('owner-monthly-bills').textContent = monthBills.toFixed(2);
+      document.getElementById('owner-monthly-net').textContent = (monthlyGross - monthBills).toFixed(2);
+      document.getElementById('owner-monthly-sales-table').innerHTML = monthSales.length ? monthSales.map(s => `
+        <tr class="border-b dark:border-gray-700"><td class="p-3 text-xs">${s.date} ${s.time}</td><td class="p-3 text-xs">${s.items}</td><td class="p-3 text-right text-xs">Rs. ${Number(s.total).toFixed(2)}</td><td class="p-3 text-right text-xs font-bold text-green-700">Rs. ${Number(s.profit).toFixed(2)}</td></tr>
+      `).join('') : `<tr><td colspan="4" class="p-4 text-center text-gray-400">වාර්තා නැත.</td></tr>`;
+
+      const totalIncome = sales.reduce((a, s) => a + Number(s.total || 0), 0);
+      const totalGross = sales.reduce((a, s) => a + Number(s.profit || 0), 0);
+      const totalBills = expenses.filter(e => e.type === 'bill').reduce((a, e) => a + Number(e.amount || 0), 0);
+      const totalStockExp = expenses.filter(e => e.type === 'stock').reduce((a, e) => a + Number(e.amount || 0), 0);
+      document.getElementById('owner-total-income').textContent = totalIncome.toFixed(2);
+      document.getElementById('owner-total-gross').textContent = totalGross.toFixed(2);
+      document.getElementById('owner-total-bills').textContent = totalBills.toFixed(2);
+      document.getElementById('owner-total-net').textContent = (totalGross - totalBills).toFixed(2);
+      document.getElementById('owner-total-bills-count').textContent = sales.length;
+      document.getElementById('owner-total-stock-exp').textContent = `Rs. ${totalStockExp.toFixed(2)}`;
+    }
+
+    // GLOBAL HARDWARE QR/BARCODE SCANNER LISTENER
+    let hwScanBuffer = '', hwScanTimer = null;
+    document.addEventListener('keydown', (e) => {
+      const tag = (e.target.tagName || '').toLowerCase();
+      const isPosCodeInput = e.target.id === 'pos-code-input';
+      if ((tag === 'input' || tag === 'textarea' || tag === 'select') && !isPosCodeInput) return;
+      const cashierPage = document.getElementById('page-cashier');
+      if (!cashierPage || cashierPage.classList.contains('hidden-page')) return;
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+
+      if (e.key === 'Enter') {
+        const scannedCode = isPosCodeInput ? e.target.value.trim().toUpperCase() : hwScanBuffer.trim().toUpperCase();
+        if (scannedCode.length > 0) {
+          e.preventDefault();
+          const prod = products.find(p => p.code && p.code.toUpperCase() === scannedCode);
+          const qtyInput = document.getElementById('pos-code-qty');
+          const qty = parseFloat(qtyInput.value) || 1;
+          if (prod) { addToCart(prod.id, qty); qtyInput.value = '1'; }
+          else alert(`"${scannedCode}" කේතයට අදාළ භාණ්ඩයක් Stock එකේ නැත!`);
+          document.getElementById('pos-code-input').value = '';
+        }
+        hwScanBuffer = '';
+        if (hwScanTimer) clearTimeout(hwScanTimer);
+        return;
+      }
+
+      if (e.key.length === 1 && !isPosCodeInput) {
+        hwScanBuffer += e.key;
+        if (hwScanTimer) clearTimeout(hwScanTimer);
+        hwScanTimer = setTimeout(() => { hwScanBuffer = ''; }, 120);
+      }
+    });
+
+    // Initialize
+    applyDarkMode(localStorage.getItem('fm_dark_mode') === '1');
+    renderDashboard();
+    pullFromCloud(false);
+  </script>
+</body>
+</html>
