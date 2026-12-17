@@ -17,6 +17,29 @@
     .active-nav { background-color: #16a34a !important; color: white !important; }
     .active-owner-tab { background-color: #7e22ce !important; color: white !important; }
 
+    /* Subtle App Watermark (Powered by AS Cloud) */
+    .app-watermark {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+      overflow: hidden;
+      opacity: 0.045;
+      display: flex;
+      flex-wrap: wrap;
+      align-content: space-around;
+      justify-content: space-around;
+      transform: rotate(-22deg) scale(1.25);
+      user-select: none;
+    }
+    .app-watermark span {
+      font-size: 1.15rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      padding: 2.2rem 3rem;
+      white-space: nowrap;
+    }
+
     /* Thermal Receipt Print Setup (80mm POS Printer) */
     @page { margin: 2mm; }
     @media print {
@@ -49,7 +72,20 @@
 </head>
 <body class="bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-100 transition-colors duration-200">
 
-  <div id="main-app-shell" class="flex flex-col md:flex-row min-h-screen md:h-screen md:overflow-hidden">
+  <!-- Watermark Overlay: Powered by AS Cloud -->
+  <div class="app-watermark no-print" aria-hidden="true">
+    <span>POWERED BY AS CLOUD</span>
+    <span>POWERED BY AS CLOUD</span>
+    <span>POWERED BY AS CLOUD</span>
+    <span>POWERED BY AS CLOUD</span>
+    <span>POWERED BY AS CLOUD</span>
+    <span>POWERED BY AS CLOUD</span>
+    <span>POWERED BY AS CLOUD</span>
+    <span>POWERED BY AS CLOUD</span>
+    <span>POWERED BY AS CLOUD</span>
+  </div>
+
+  <div id="main-app-shell" class="relative z-10 flex flex-col md:flex-row min-h-screen md:h-screen md:overflow-hidden">
     <!-- Sidebar / Mobile Navigation -->
     <aside class="w-full md:w-64 bg-white dark:bg-gray-800 shadow-lg flex flex-col justify-between no-print border-b md:border-b-0 md:border-r dark:border-gray-700 shrink-0">
       <div>
@@ -85,7 +121,8 @@
 
       <div class="hidden md:block p-4 border-t dark:border-gray-700 text-xs text-gray-400 text-center space-y-1">
         <div id="sync-status" class="text-green-600 dark:text-green-400 font-medium">Cloud Ready</div>
-        <div>© 2026 FreshMart POS</div>
+        <div>© 2026 FreshMart POS. All Rights Reserved.</div>
+        <div class="text-[11px] font-semibold text-gray-500 dark:text-gray-300">Powered by AS Cloud</div>
       </div>
     </aside>
 
@@ -156,7 +193,7 @@
         <div class="flex flex-wrap justify-between items-center mb-6 gap-3">
           <div>
             <h2 class="text-xl md:text-2xl font-bold">Stock Management (තොග පාලනය)</h2>
-            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">ගැණුම් මිල (Cost) ස්වයංක්‍රීයව ගණනය වන්නේ <b>Wiyadam</b> පිටුවෙන් බඩු මිලදී ගැනීම ඇතුළත් කළ විටයි.</p>
+            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">සෑම භාණ්ඩයකටම වෙනම Discount (Rs. හෝ %) සැකසිය හැක. ගැණුම් මිල (Cost) ස්වයංක්‍රීයව ගණනය වන්නේ <b>Wiyadam</b> පිටුවෙන් බඩු මිලදී ගැනීම ඇතුළත් කළ විටයි.</p>
           </div>
           <div class="flex flex-wrap gap-2">
             <button onclick="openScannerModal('stock')" class="bg-purple-600 hover:bg-purple-700 text-white px-3.5 py-2 rounded-lg text-xs md:text-sm font-medium shadow">
@@ -169,7 +206,7 @@
         </div>
 
         <div class="bg-white dark:bg-gray-800 rounded-xl shadow overflow-x-auto">
-          <table class="w-full text-left border-collapse min-w-[640px]">
+          <table class="w-full text-left border-collapse min-w-[740px]">
             <thead>
               <tr class="bg-gray-50 dark:bg-gray-700/50 border-b dark:border-gray-700 text-xs md:text-sm text-gray-600 dark:text-gray-300">
                 <th class="p-3 md:p-4">Code</th>
@@ -177,6 +214,7 @@
                 <th class="p-3 md:p-4">කාණ්ඩය</th>
                 <th class="p-3 md:p-4">ගැණුම් මිල (Auto Cost)</th>
                 <th class="p-3 md:p-4">විකුණුම් මිල (Rs.)</th>
+                <th class="p-3 md:p-4">Item Discount</th>
                 <th class="p-3 md:p-4">ප්‍රමාණය (Qty)</th>
                 <th class="p-3 md:p-4 text-center">ක්‍රියාවන්</th>
               </tr>
@@ -186,7 +224,7 @@
         </div>
       </section>
 
-      <!-- 3. CASHIER (POS + Hardware Scanner + Cash Drawer) -->
+      <!-- 3. CASHIER (POS + Item Discounts + Hardware Scanner + Cash Drawer) -->
       <section id="page-cashier" class="hidden-page">
         <div class="flex flex-wrap justify-between items-center mb-4 gap-2">
           <h2 class="text-xl md:text-2xl font-bold">Cashier POS (බිල්පත් නිකුත් කිරීම)</h2>
@@ -212,19 +250,30 @@
             <div id="pos-products-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3 md:gap-4 max-h-[50vh] overflow-y-auto p-1"></div>
           </div>
 
-          <!-- Cart + Cash Drawer / Change Calculator -->
-          <div class="bg-white dark:bg-gray-800 p-4 md:p-5 rounded-xl shadow flex flex-col justify-between min-h-[480px] lg:h-[78vh]">
+          <!-- Cart + Item Discounts + Cash Drawer / Change Calculator -->
+          <div class="bg-white dark:bg-gray-800 p-4 md:p-5 rounded-xl shadow flex flex-col justify-between min-h-[500px] lg:h-[82vh]">
             <div>
               <h3 class="text-base md:text-lg font-bold border-b dark:border-gray-700 pb-3 mb-3 flex justify-between">
                 <span>වත්මන් බිල්පත</span>
                 <button onclick="clearCart()" class="text-xs text-red-500 hover:underline">Clear</button>
               </h3>
-              <div id="pos-cart-items" class="space-y-3 max-h-[34vh] overflow-y-auto"></div>
+              <div id="pos-cart-items" class="space-y-3 max-h-[30vh] overflow-y-auto"></div>
             </div>
 
-            <div class="border-t dark:border-gray-700 pt-3 mt-3 space-y-2.5">
-              <div class="flex justify-between text-lg font-bold">
-                <span>මුළු එකතුව:</span>
+            <div class="border-t dark:border-gray-700 pt-3 mt-3 space-y-2">
+              <div class="flex justify-between text-xs md:text-sm text-gray-600 dark:text-gray-300">
+                <span>භාණ්ඩ එකතුව (Subtotal):</span>
+                <span>Rs. <span id="pos-subtotal">0.00</span></span>
+              </div>
+
+              <!-- Total Item Discounts right above Last Price -->
+              <div class="flex justify-between text-xs md:text-sm font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 px-2.5 py-1.5 rounded-lg border border-amber-200 dark:border-amber-800/60">
+                <span>භාණ්ඩ Discount එකතුව:</span>
+                <span>- Rs. <span id="pos-total-discount">0.00</span></span>
+              </div>
+
+              <div class="flex justify-between text-lg font-bold pt-0.5">
+                <span>අවසන් මුදල (Last Price):</span>
                 <span class="text-green-600 dark:text-green-400">Rs. <span id="pos-total">0.00</span></span>
               </div>
 
@@ -557,6 +606,7 @@
     </div>
   </div>
 
+  <!-- Add / Edit Product Modal (With Item-Specific Discount) -->
   <div id="productModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4 no-print">
     <div class="bg-white dark:bg-gray-800 p-5 md:p-6 rounded-xl shadow-xl w-full max-w-md">
       <h3 id="modalTitle" class="text-xl font-bold mb-4">භාණ්ඩයක් එක් කරන්න</h3>
@@ -592,6 +642,21 @@
           <div>
             <label class="text-sm font-medium">ප්‍රමාණය (Qty)</label>
             <input type="number" step="0.01" id="prod-qty" class="w-full border dark:border-gray-600 dark:bg-gray-700 px-3 py-2 rounded-lg mt-1 text-sm">
+          </div>
+        </div>
+
+        <!-- Item-specific Discount -->
+        <div class="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 p-3 rounded-lg">
+          <label class="text-sm font-bold text-amber-800 dark:text-amber-300 block mb-1.5">
+            <i class="fa-solid fa-tag mr-1"></i>මෙම භාණ්ඩයට Discount (Optional)
+          </label>
+          <div class="grid grid-cols-2 gap-2">
+            <select id="prod-disc-type" class="w-full border dark:border-gray-600 bg-white dark:bg-gray-700 px-2.5 py-1.5 rounded-lg text-sm">
+              <option value="none">Discount නැත</option>
+              <option value="amount">Rs. (ඒකකයකට)</option>
+              <option value="percent">% (ප්‍රතිශතය)</option>
+            </select>
+            <input type="number" step="0.01" min="0" id="prod-disc-val" placeholder="0" class="w-full border dark:border-gray-600 bg-white dark:bg-gray-700 px-2.5 py-1.5 rounded-lg text-sm">
           </div>
         </div>
       </div>
@@ -639,13 +704,13 @@
   </div>
 
   <script>
-    const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwtMkTQCuCyGzbSDPS6T7ks3SsDgvRpkQ5alBb_fcBSQp9T0iSjX3hftuBIuIPgDvtNkQ/exec';
+    const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyN7m99Y2tXO4tEcADrd5wwuKKqaQPNl2lImUmI_L6XdSjnDOqPcjHuYaY17QItbPZymQ/exec';
 
     let products = JSON.parse(localStorage.getItem('fm_products')) || [
-      { id: 1, code: 'R01', name: 'සම්බා සහල්', category: 'සහල්', unit: 'kg', cost: 210, price: 240, qty: 25.5 },
-      { id: 2, code: 'S01', name: 'සීනි', category: 'අත්‍යවශ්‍ය', unit: 'kg', cost: 250, price: 280, qty: 4 },
-      { id: 3, code: 'M01', name: 'කිරිපිටි 400g', category: 'කිරි ආහාර', unit: 'pcs', cost: 980, price: 1050, qty: 10 },
-      { id: 4, code: 'O01', name: 'පොල් තෙල්', category: 'තෙල්', unit: 'L', cost: 580, price: 650, qty: 8.5 }
+      { id: 1, code: 'R01', name: 'සම්බා සහල්', category: 'සහල්', unit: 'kg', cost: 210, price: 240, qty: 25.5, discountType: 'none', discountValue: 0 },
+      { id: 2, code: 'S01', name: 'සීනි', category: 'අත්‍යවශ්‍ය', unit: 'kg', cost: 250, price: 280, qty: 4, discountType: 'amount', discountValue: 10 },
+      { id: 3, code: 'M01', name: 'කිරිපිටි 400g', category: 'කිරි ආහාර', unit: 'pcs', cost: 980, price: 1050, qty: 10, discountType: 'none', discountValue: 0 },
+      { id: 4, code: 'O01', name: 'පොල් තෙල්', category: 'තෙල්', unit: 'L', cost: 580, price: 650, qty: 8.5, discountType: 'percent', discountValue: 5 }
     ];
     let sales = JSON.parse(localStorage.getItem('fm_sales')) || [];
     let expenses = JSON.parse(localStorage.getItem('fm_expenses')) || [];
@@ -657,6 +722,30 @@
 
     let html5QrCode = null;
     let scannerMode = 'cashier';
+
+    function formatItemDiscountBadge(prod) {
+      const val = Number(prod.discountValue || 0);
+      if (!prod.discountType || prod.discountType === 'none' || val <= 0) {
+        return `<span class="text-xs text-gray-400">-</span>`;
+      }
+      if (prod.discountType === 'percent') {
+        return `<span class="text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300 px-2 py-0.5 rounded">${val}% off</span>`;
+      }
+      return `<span class="text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300 px-2 py-0.5 rounded">Rs. ${val.toFixed(2)} off</span>`;
+    }
+
+    function calcLineItemDiscount(price, qty, discountType, discountValue) {
+      const lineSub = Number(price) * Number(qty);
+      const val = Math.max(0, Number(discountValue || 0));
+      if (!discountType || discountType === 'none' || val <= 0 || lineSub <= 0) {
+        return 0;
+      }
+      if (discountType === 'percent') {
+        const pct = Math.min(100, val);
+        return parseFloat(((lineSub * pct) / 100).toFixed(2));
+      }
+      return Math.min(lineSub, parseFloat((val * Number(qty)).toFixed(2)));
+    }
 
     function setSyncStatus(text, isError = false) {
       const cls = isError ? 'text-red-500 font-medium' : 'text-green-600 dark:text-green-400 font-medium';
@@ -949,6 +1038,7 @@
           <td class="p-3 md:p-4 text-gray-500 dark:text-gray-400">${p.category}</td>
           <td class="p-3 md:p-4 text-gray-600 dark:text-gray-300">${p.cost > 0 ? `Rs. ${Number(p.cost).toFixed(2)}` : `<span class="text-xs text-orange-500">Wiyadam වලින් දමන්න</span>`}</td>
           <td class="p-3 md:p-4 font-medium">Rs. ${Number(p.price).toFixed(2)} / ${p.unit || 'pcs'}</td>
+          <td class="p-3 md:p-4">${formatItemDiscountBadge(p)}</td>
           <td class="p-3 md:p-4 font-bold ${p.qty < 5 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'}">${Number(p.qty)} ${p.unit || 'pcs'}</td>
           <td class="p-3 md:p-4 text-center space-x-1 md:space-x-2">
             <button onclick="editProduct(${p.id})" class="text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-gray-700 p-2 rounded"><i class="fa-solid fa-pen"></i></button>
@@ -967,6 +1057,8 @@
         document.getElementById('prod-category').value = '';
         document.getElementById('prod-price').value = '';
         document.getElementById('prod-qty').value = '';
+        document.getElementById('prod-disc-type').value = 'none';
+        document.getElementById('prod-disc-val').value = '';
       }
       document.getElementById('productModal').classList.remove('hidden');
       document.getElementById('productModal').classList.add('flex');
@@ -983,13 +1075,18 @@
       const category = document.getElementById('prod-category').value.trim() || 'වෙනත්';
       const price = parseFloat(document.getElementById('prod-price').value);
       const qty = parseFloat(document.getElementById('prod-qty').value);
+      const discType = document.getElementById('prod-disc-type').value;
+      const rawDiscVal = parseFloat(document.getElementById('prod-disc-val').value);
+      const discountValue = (discType === 'none' || isNaN(rawDiscVal) || rawDiscVal <= 0) ? 0 : rawDiscVal;
+      const finalDiscType = discountValue > 0 ? discType : 'none';
+
       if (!code || !name || isNaN(price) || isNaN(qty)) { alert('සියලු විස්තර නිවැරදිව පුරවන්න.'); return; }
       if (id) {
         const idx = products.findIndex(p => p.id == id);
-        if (idx > -1) products[idx] = { id: Number(id), code, name, category, unit, cost: products[idx].cost || 0, price, qty };
+        if (idx > -1) products[idx] = { id: Number(id), code, name, category, unit, cost: products[idx].cost || 0, price, qty, discountType: finalDiscType, discountValue };
       } else {
         if (products.some(p => p.code && p.code.toUpperCase() === code)) { alert('මෙම Item Code එක දැනටමත් ඇත!'); return; }
-        products.push({ id: Date.now(), code, name, category, unit, cost: 0, price, qty });
+        products.push({ id: Date.now(), code, name, category, unit, cost: 0, price, qty, discountType: finalDiscType, discountValue });
       }
       saveData(); closeProductModal(); renderStockTable();
     }
@@ -1003,6 +1100,8 @@
       document.getElementById('prod-category').value = p.category;
       document.getElementById('prod-price').value = p.price;
       document.getElementById('prod-qty').value = p.qty;
+      document.getElementById('prod-disc-type').value = p.discountType || 'none';
+      document.getElementById('prod-disc-val').value = p.discountValue > 0 ? p.discountValue : '';
       openProductModal(true);
     }
     function deleteProduct(id) {
@@ -1056,7 +1155,7 @@
         const sellPrice = parseFloat(document.getElementById('exp-new-sellprice').value);
         if (!code || !name || isNaN(sellPrice) || sellPrice <= 0) { alert('අලුත් භාණ්ඩයේ විස්තර පුරවන්න.'); return; }
         if (products.some(p => p.code && p.code.toUpperCase() === code)) { alert('මෙම Item Code එක දැනටමත් ඇත!'); return; }
-        products.push({ id: Date.now(), code, name, category: cat, unit, cost: unitCost, price: sellPrice, qty: parseFloat(qty.toFixed(3)) });
+        products.push({ id: Date.now(), code, name, category: cat, unit, cost: unitCost, price: sellPrice, qty: parseFloat(qty.toFixed(3)), discountType: 'none', discountValue: 0 });
         descName = name; descUnit = unit;
         ['exp-new-code','exp-new-name','exp-new-cat','exp-new-sellprice'].forEach(i => document.getElementById(i).value = '');
       } else {
@@ -1094,7 +1193,22 @@
       }
     }
 
-    // Cashier POS
+    // Cashier POS + Item-Specific Discounts
+    function getCartTotals() {
+      let subtotal = 0;
+      let totalDiscount = 0;
+
+      cart.forEach(item => {
+        const lineSub = item.price * item.qty;
+        const lineDisc = calcLineItemDiscount(item.price, item.qty, item.discountType, item.discountValue);
+        subtotal += lineSub;
+        totalDiscount += lineDisc;
+      });
+
+      const lastPrice = Math.max(0, subtotal - totalDiscount);
+      return { subtotal, totalDiscount, lastPrice };
+    }
+
     function renderPosProducts() {
       const query = document.getElementById('pos-search').value.toLowerCase();
       const filtered = products.filter(p => (p.name.toLowerCase().includes(query) || (p.code && p.code.toLowerCase().includes(query))) && p.qty > 0);
@@ -1105,7 +1219,10 @@
             <span class="text-xs text-gray-500 dark:text-gray-400">${Number(p.qty)} ${p.unit || 'pcs'}</span>
           </div>
           <p class="font-bold text-sm truncate">${p.name}</p>
-          <p class="text-green-700 dark:text-green-400 font-bold text-sm mt-1">Rs. ${Number(p.price).toFixed(2)} / ${p.unit || 'pcs'}</p>
+          <div class="flex items-center justify-between gap-1 mt-1">
+            <p class="text-green-700 dark:text-green-400 font-bold text-sm">Rs. ${Number(p.price).toFixed(2)} / ${p.unit || 'pcs'}</p>
+            ${formatItemDiscountBadge(p)}
+          </div>
         </div>
       `).join('');
     }
@@ -1137,8 +1254,21 @@
       const existing = cart.find(item => item.id === id);
       const currentQty = existing ? existing.qty : 0;
       if (currentQty + addQty > prod.qty) { alert(`තොගයේ ඇත්තේ ${prod.qty} ${prod.unit || 'pcs'} පමණි!`); return; }
-      if (existing) existing.qty = parseFloat((existing.qty + addQty).toFixed(3));
-      else cart.push({ id: prod.id, code: prod.code, name: prod.name, unit: prod.unit || 'pcs', cost: prod.cost || 0, price: prod.price, qty: parseFloat(addQty.toFixed(3)) });
+      if (existing) {
+        existing.qty = parseFloat((existing.qty + addQty).toFixed(3));
+      } else {
+        cart.push({
+          id: prod.id,
+          code: prod.code,
+          name: prod.name,
+          unit: prod.unit || 'pcs',
+          cost: prod.cost || 0,
+          price: prod.price,
+          qty: parseFloat(addQty.toFixed(3)),
+          discountType: prod.discountType || 'none',
+          discountValue: prod.discountValue || 0
+        });
+      }
       renderCart();
     }
     function updateCartQty(id, newQtyVal) {
@@ -1169,20 +1299,23 @@
     }
 
     function renderCart() {
-      let total = 0;
       document.getElementById('pos-cart-items').innerHTML = cart.map(item => {
-        const sub = item.price * item.qty;
-        total += sub;
+        const lineSub = item.price * item.qty;
+        const lineDisc = calcLineItemDiscount(item.price, item.qty, item.discountType, item.discountValue);
+        const netLine = Math.max(0, lineSub - lineDisc);
         const stepVal = (item.unit === 'kg' || item.unit === 'L') ? 0.25 : 1;
+        const discTag = lineDisc > 0
+          ? `<span class="text-[11px] text-amber-600 dark:text-amber-400 font-semibold"> | Disc: -Rs.${lineDisc.toFixed(2)}</span>`
+          : '';
         return `
           <div class="border-b dark:border-gray-700 pb-2.5 space-y-1.5">
             <div class="flex justify-between items-start gap-2">
               <div class="min-w-0">
                 <p class="font-medium text-sm truncate"><span class="text-xs font-mono text-blue-600 dark:text-blue-400">[${item.code || '-'}]</span> ${item.name}</p>
-                <p class="text-[11px] text-gray-500 dark:text-gray-400">Rs. ${Number(item.price).toFixed(2)} / ${item.unit}</p>
+                <p class="text-[11px] text-gray-500 dark:text-gray-400">Rs. ${Number(item.price).toFixed(2)} / ${item.unit}${discTag}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="font-bold text-sm">Rs. ${sub.toFixed(2)}</span>
+                <span class="font-bold text-sm">Rs. ${netLine.toFixed(2)}</span>
                 <button onclick="removeFromCart(${item.id})" class="text-red-500 text-xs p-1"><i class="fa-solid fa-xmark"></i></button>
               </div>
             </div>
@@ -1195,20 +1328,28 @@
           </div>
         `;
       }).join('');
-      document.getElementById('pos-total').textContent = total.toFixed(2);
+
+      const totals = getCartTotals();
+      document.getElementById('pos-subtotal').textContent = totals.subtotal.toFixed(2);
+      document.getElementById('pos-total-discount').textContent = totals.totalDiscount.toFixed(2);
+      document.getElementById('pos-total').textContent = totals.lastPrice.toFixed(2);
       updateChangePreview();
     }
 
     function checkout() {
       if (cart.length === 0) { alert('බිල්පතට භාණ්ඩ තෝරා නැත!'); return; }
-      let total = 0, totalProfit = 0, summary = [], itemRows = '';
+      let grossSales = 0, totalDiscount = 0, totalCost = 0, itemSummary = [], itemRows = '', discountRows = '';
+
       cart.forEach(item => {
         const sub = item.price * item.qty;
-        total += sub;
-        totalProfit += (sub - (item.cost || 0) * item.qty);
-        summary.push(`${item.name} (${item.qty} ${item.unit})`);
+        const lineDisc = calcLineItemDiscount(item.price, item.qty, item.discountType, item.discountValue);
+        grossSales += sub;
+        totalDiscount += lineDisc;
+        totalCost += (item.cost || 0) * item.qty;
+        itemSummary.push(`${item.name} (${item.qty} ${item.unit})`);
         const prod = products.find(p => p.id === item.id);
         if (prod) prod.qty = Math.max(0, parseFloat((prod.qty - item.qty).toFixed(3)));
+
         itemRows += `
           <tr><td colspan="3" style="padding-top:3px; font-weight:bold;">${item.name}</td></tr>
           <tr>
@@ -1216,18 +1357,51 @@
             <td style="text-align:right; padding-bottom:3px;">x ${Number(item.price).toFixed(2)}</td>
             <td style="text-align:right; padding-bottom:3px;">${sub.toFixed(2)}</td>
           </tr>`;
+
+        if (lineDisc > 0) {
+          const discNote = item.discountType === 'percent' ? ` (${Number(item.discountValue)}%)` : '';
+          discountRows += `<tr><td style="font-weight:normal;">${item.name}${discNote}</td><td style="text-align:right; font-weight:normal;">-${lineDisc.toFixed(2)}</td></tr>`;
+        }
       });
 
+      const lastPrice = Math.max(0, grossSales - totalDiscount);
+      const totalProfit = lastPrice - totalCost;
+
       const paidInput = parseFloat(document.getElementById('pos-cash-paid').value);
-      const paid = !isNaN(paidInput) && paidInput >= total ? paidInput : total;
-      const change = paid - total;
+      const paid = !isNaN(paidInput) && paidInput >= lastPrice ? paidInput : lastPrice;
+      const change = paid - lastPrice;
 
       const now = new Date();
       const billNo = 'FM-' + now.getTime().toString().slice(-6);
+      const discSummaryText = totalDiscount > 0 ? ` | Disc: -Rs.${totalDiscount.toFixed(2)}` : '';
+
       sales.unshift({
-        id: Date.now(), date: now.toLocaleDateString(), isoDate: now.toISOString().slice(0, 10),
-        time: now.toLocaleTimeString(), items: summary.join(', '), total, profit: totalProfit, paid, change
+        id: Date.now(),
+        date: now.toLocaleDateString(),
+        isoDate: now.toISOString().slice(0, 10),
+        time: now.toLocaleTimeString(),
+        items: itemSummary.join(', ') + discSummaryText,
+        subtotal: grossSales,
+        discount: totalDiscount,
+        total: lastPrice,
+        profit: totalProfit,
+        paid,
+        change
       });
+
+      // All item discounts summed right above LAST PRICE
+      const discountSectionHtml = totalDiscount > 0 ? `
+        <table style="width:100%; font-size:11px; margin:4px 0; border-bottom:1px dashed #000; padding-bottom:4px;">
+          <tr><td style="font-weight:normal;">SUBTOTAL (Rs.)</td><td style="text-align:right; font-weight:normal;">${grossSales.toFixed(2)}</td></tr>
+          ${discountRows}
+          <tr style="border-top:1px dashed #000;"><td style="font-weight:bold;">TOTAL DISCOUNT</td><td style="text-align:right; font-weight:bold;">-${totalDiscount.toFixed(2)}</td></tr>
+        </table>
+      ` : `
+        <table style="width:100%; font-size:11px; margin:4px 0; border-bottom:1px dashed #000; padding-bottom:4px;">
+          <tr><td style="font-weight:normal;">SUBTOTAL (Rs.)</td><td style="text-align:right; font-weight:normal;">${grossSales.toFixed(2)}</td></tr>
+          <tr><td style="font-weight:normal;">DISCOUNT</td><td style="text-align:right; font-weight:normal;">0.00</td></tr>
+        </table>
+      `;
 
       document.getElementById('receipt-print-area').innerHTML = `
         <div style="text-align:center; border-bottom:1px dashed #000; padding-bottom:4px; margin-bottom:4px;">
@@ -1239,13 +1413,17 @@
           <thead><tr style="border-bottom:1px dashed #000;"><th style="text-align:left;">ITEM/QTY</th><th style="text-align:right;">PRICE</th><th style="text-align:right;">AMT</th></tr></thead>
           <tbody>${itemRows}</tbody>
         </table>
+        ${discountSectionHtml}
         <table style="width:100%; font-size:12px; font-weight:bold; margin:4px 0;">
-          <tr><td>TOTAL (Rs.)</td><td style="text-align:right;">${total.toFixed(2)}</td></tr>
+          <tr style="font-size:13px;"><td>LAST PRICE (Rs.)</td><td style="text-align:right;">${lastPrice.toFixed(2)}</td></tr>
           <tr><td style="font-weight:normal;">CASH PAID</td><td style="text-align:right; font-weight:normal;">${paid.toFixed(2)}</td></tr>
           <tr><td>BALANCE</td><td style="text-align:right;">${change.toFixed(2)}</td></tr>
         </table>
         <div style="text-align:center; border-top:1px dashed #000; padding-top:5px; margin-top:5px; font-size:10px;">
-          THANK YOU! COME AGAIN<br>ස්තූතියි! නැවත එන්න.
+          THANK YOU! COME AGAIN<br>
+          ස්තූතියි! නැවත එන්න.<br>
+          <div style="margin-top:4px; font-size:9px; letter-spacing:0.5px;">ALL RIGHTS RESERVED</div>
+          <div style="font-size:9px; font-weight:bold;">POWERED BY AS CLOUD</div>
         </div>
       `;
 
